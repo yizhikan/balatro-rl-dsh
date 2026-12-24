@@ -1,0 +1,56 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Balatro-RL · 仓库只收「代码 + 文档 + 小体积诊断脚本」
+# 权重 / 训练产物 / 环境 / 大件第三方 / 内部信息 都不进仓库
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── 1) 权重与训练产物（体积大；models/ 只留一个说明文件 models/README.md）──────
+*.pt
+*.pth
+*.ckpt
+models/*
+!models/README.md
+runs/
+logs/
+eval/
+*.zip
+*.log
+
+# ── 2) 环境 / 构建缓存 / 本机工具链 ──────────────────────────────────────────
+.venv/
+**/.venv/
+tools/
+backups/
+__pycache__/
+*.pyc
+*.pyd
+*.dll
+.pytest_cache/
+**/.pytest_cache/
+external/PRNT/target/
+external/PRNT/runs/
+external/PRNT/DSH Desktop/
+scratch_v3test/
+
+# ── 3) v4（另一个 agent 正在训，代码不进这个仓库）───────────────────────────
+scratch_v4/
+
+# ── 4) v3.3 / v3.3d（本次不发布它的文档与结果）──────────────────────────────
+V33_STRUCT_PLAN.md
+V33D_DISTILL_PLAN.md
+
+# ── 5) 内部信息：凭据 / 租用机 / 聊天记录 / 交接单 / Codex 相关 ──────────────
+.secrets/
+HANDOFF.md
+RL_THREAD_TRANSCRIPT.md
+scratch_probe/codex_*.py
+scratch_probe/_rl_items_sample.json
+scratch_probe/v33d_probe/
+
+# ── 6) 没用到的第三方副本 / 第三方压缩包与预编译轮子（只留 external/jackdaw-v0.3.2）──
+external/jackdaw/
+external/_archives/
+external/_wheels/
+*.tar.gz
+*.whl
+*.pyd.*
+*.pyd.pre_endless

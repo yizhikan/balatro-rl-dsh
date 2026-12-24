@@ -1,0 +1,159 @@
+# Balatro-RL（v1 → v3.2）
+
+用强化学习让 AI 打 Balatro（小红牌组 / 金注 = stake 8）。纯 RL、**不用搜索**、**不写死规则表** ——
+网络就是 PRNT 的 Entity Transformer（4 层、d_model 256、~4.4M 参数），
+训练是双时间尺度 SMDP PPO（Muon + AdamW）+ EMA + HL-Gauss 双值头。
+
+> 本仓库**只含 v1 → v3.2 的代码、文档与诊断脚本**。
+> **不含**：权重（`.pt`，见 `models/README.md`）、训练产物（`runs/`、`logs/`，6.4 GB）、
+> v3.3 / v3.3d 的文档与结果、v4 的代码、以及任何内部/凭据信息（`.gitignore` 里逐条写着）。
+
+---
+
+## 结果一览
+
+评测协议固定（与 PRNT README 同一套）：`DEV-500` / `FINAL-3000` 固定种子面板，
+**贪心 argmax**，EMA 权重。金注 = stake 8，红牌组 = `b_red`。
+
+| 版本 | 训练量 | 白注 | 金注（全 15 牌组 FINAL-3000） | `b_red` 金注 |
+|---|---|---:|---:|---:|
+| **v1** | 311M 步（15 牌组共享网，4 层） | 89.3% | **11.7%**（3000 局） | 8.25%（400 局） |
+| **v2** | 320M 步（`b_red` 单牌组，6 层） | 91.0% | — | 11.5%（400 局） |
+| **v3** | 1.3B 配方（跑了大半） | — | — | 11.0%（S6，DEV-200） |
+| **v3.2** | 780M / 1.3B（S7 停在 60%） | — | **16.5%**（3000 局，306.7M 步的 ckpt） | **25.0%**（S6 best）→ **28.5%**（S7 best） |
+
+对照公开基线（[PRNT](https://github.com/njiedev/PRNT)）：金注 17.7% ± 1.4%（3000 局）、
+白注 92.9% ± 1.3%；`b_red` 单牌组金注 14.0%。
+我们 v3.2 的 `b_red` 是 **18.5%**（200 局）对 PRNT 的 14.0% ——单牌组超过，全牌组平均还差 ~1pp。
+
+另外：v3.2 在 `DEV-200` 上的金注曲线是
+`… 6.5 → 7.5 → 8.5 → 10.5 → 13 → 16 → 20 → 24 → 25 → 28.5%`（S4→S7，S4 收尾才 7.0%）。
+S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
+
+### ⚠️ 一个必须说明的口径问题（`won` 判定）
+
+**上面所有金注胜率都偏高了一点**：`jackdaw-core` 照搬了原版 Balatro Lua 的语义
+（`G.GAME.won` 在 `game_over` 判定**之前**就置 true ⇒ **输给 Ante-8 Boss 时 `won` 也是 true**），
+而 PRNT 的 `balatro-fast` 直接读 `self.game.gs.won`、没用上游 `jackdaw-env::reward::run_won()`
+那句守卫 ⇒ **「打到第 8 面 Boss 那一轮结束」就被算成通关**（ep_won=true、+4.0 通关奖励照发）。
+
+- 这个 bug 在 PRNT 初版（`fafca58c`, 2026-11-29）里就有；上游 12-10（`38ed6157` / PR #2，12-16 合并）才修好
+  ——所以 GitHub 上那个 **17.7% 也是修之前的读数**，同样含这笔虚高。
+- 我们 vendored 的是 11-29 初版 ⇒ v1–v3.2 的数字都是旧口径。
+- 修法：把 `gs.won = true` 挪到 `if game_over { … return; }` **之后**（`external/jackdaw-v0.3.2/crates/jackdaw-core/src/round.rs`），
+  重新编译 `_fast.pyd`。**本仓库里这份 `round.rs` 已经带修复**，但上面的 v1–v3.2 数字是在修之前量出来的
+  （真值 ≈ 表里的数 −「进终局 Boss 又输掉」那部分；要量差额：同一个 ckpt 在修好/未修好的 env 各评一次）。
+
+---
+
+## 方法要点（相对 PRNT 官方配方改了哪些）
+
+**v1**：直接跑 PRNT 的六阶段配方（20M → 34.5M → 64.5M → 150M → 250M → 311M 步，
+难度从白注一路爬到金注），15 个牌组共用一个网络。
+
+**v2**（`--recipe v2`）：一个牌组一个网络（15 牌组 × 8 难度仍共享难度）、6 层、盲注前瞻特征、
+outcome 辅助头（额外预测「当前盲注会不会过」）、future-readout、
+失败驱动重开（保存失败局前若干步的快照，按失败位置分配复位）。
+
+**v3**（`--recipe v3`，本仓库的 `src/train_stages.py`）：
+- 层数回退 **4 层**（实测 6 层吞吐 −44% 且金注没赚 —— 与 SpireNet 的结论一致）；
+- **1.3B 配方**（S1 20M / S2 34.5M / S3 64.5M / S4 120M / S5 200M / S6 500M / S7 1.3B）；
+- **三级回退阶梯**（盲注开始 / 底注开始 / 整局开始 重打 2,1,1 次）+ 同种子重打（失败驱动）；
+- **重掷 Boss 的可达性**：构造化「高致死 Boss + Director's Cut」练习 + 探索奖励
+  （实测金注 200 局里 `reroll_boss` 合法 0 次、`Director's Cut` 出现 58 局却一次没买 ⇒ 动作存在但采不到）；
+- **更细里程碑奖励**（`milestone_ante`，+4.0 通关 + 近 24 个盲注 + 8 个底注）+ **金钱规划**
+  （aux 头第 3 输出 = 12 步后的钱；实测「每 $1/底注 ≈ +2.8~3.3pp」，而模型在 ante 4–7 揣着中位 $30–38 超过利息上限）；
+- **成长势能整形**（PBRS，`--growth-shaping 0.03`，策略不变）；
+- **早停阈值 1.5→3.0**（异步 rollout 下 1.5 会把 6–10% 的更新整轮丢掉）；
+- **异步 rollout**（采集与更新重叠）+ **`--minibatch-size 4096`** 等吞吐调优；
+- `--bp-shop-mix` / PLR² 练习池（Boss 课程）。
+
+**v3.2**（`--recipe v3.2`）= v3 基线 + **只保留三样**：**高分指引**（盲注按 `log2(实际/目标)` 给余量奖励）、
+**顺序预览**（把「出牌顺序造成的得分」预览特征塞进 obs）、**Boss 课程**，然后**继续堆步数**。
+（v3.1 加过的 SIL / novelty / 反事实 BC / 专职 reroll env 等一圈探针结论写在 `V3_PLAN.md`，
+最终被判定「加多了反而乱」，v3.2 只留三样后 S6/S7 才抬到 24–28%。）
+
+**算力事实（写下去方便别人复现预算）**：
+- 本机 RTX 4070 Laptop 8GB：~2.5–3.4k sps（`roll ~11s + upd ~12–15s`），跑一段 20M 步 ~1h；
+- 租用机 RTX 4090 24GB：**3.3–3.7k sps**（`roll 14s + upd 4.1s`），但**卡在 CPU**：
+  `env.step` 53ms 占 67.6%、`forward` 15.5ms、GPU 利用率只有 **6–7%**，
+  容器 `nproc` 报 128 核而 **cgroup 实际只有 16 核**（`/sys/fs/cgroup/cpu.max = 1600000 100000`）⇒
+  **想提速先把 CPU 核数拉起来**（换平台或改配额），不是换显卡。
+- 训练到 1.3B 步 ≈ 4090 上 3.5–4 天；v3.2 实际跑到 780M（S7 60%）停。
+
+---
+
+## 仓库结构
+
+```
+src/                     链式训练与诊断（都是 python）
+  train_stages.py          配方/阶段定义（--recipe v1/v2/v3/v3.1/v3.2）→ 起 train_auto.py
+  train_auto.py            每个阶段：崩溃自动重试 + 断电续训（--resume latest.pt）
+  _eval_heldout.py         固定种子面板评测（DEV-500 / FINAL-3000）
+  _eval_all_decks.py       全 15 牌组 × 200 局金注评测
+  _remote*.py              ssh 小工具（凭据从 .secrets/autodl.json 读，不进仓库）
+  *_probe_*.py             探针（钱轨迹 / 阶段配比 / 重掷效果 / Boss 价值 / 贪心 vs 采样 …）
+scripts/                 Windows / Linux 启动器、停止器、自动关机、评测脚本
+external/PRNT/           PRNT 的代码（MIT，njiedev/PRNT）—— 训练器、网络、env 的 python 壳
+external/jackdaw-v0.3.2/ jackdaw 引擎源码（MIT，TylerFlar/jackdaw-balatro）+ 我们的补丁
+  crates/jackdaw-core/src/round.rs  ← 含 won 判定修复（见上文）
+  crates/jackdaw-core/src/select.rs ← [v3.1 patch] get_new_boss 哨兵 INFINITY + 无候选不再 panic
+V3_PLAN.md               v3/v3.1/v3.2 的完整工作日志（1450+ 行：每轮改动、实测、结论、失败的路）
+UPGRADE_PLAN.md          v2→v3 的逐项升级方案（对照 AlphaDefect/STS2）
+V2_TRAINING.md           v2 重训手册（命令、参数、时间估算）
+PLAN.md                  v1 训练方案
+PHASE0_REPORT.md         失败复盘工具与结果
+TRAINING_REPORT.md       v1 六阶段训练报告（含逐牌组白注/金注）
+ASSISTANT_PLAN.md        交接用的现状摘要
+V3_用户要求清单.md       用户提的每一项要求 → 落地位置
+models/README.md         权重不在仓库里（说明 + 用法）
+```
+
+## 怎么跑（复现）
+
+```powershell
+# Windows 本机（一份 4070 Laptop 就够，v3.2 单牌组）
+.\scripts\train_stages_start.ps1 -Recipe v3.2 -Deck b_red -FromStage 1 -ToStage 7
+.\scripts\train_status.ps1          # 看进度/各阶段状态
+.\scripts\train_stop.ps1            # 停（检查点原子写，随时可续）
+
+# 只看某个 ckpt 的金注 DEV-200
+python src\_eval_heldout.py <ckpt> --stake 8 --split DEV-500 --limit 200
+```
+
+```bash
+# Linux（AutoDL 等租用机）
+bash scripts/setup_linux.sh            # Rust 工具链 + `_fast` 扩展 + 依赖自检
+bash scripts/train_stages_start.sh --recipe v3.2 --deck b_red
+```
+
+`_fast.pyd`（Rust 扩展 `prnt._fast`）要从 `external/PRNT/crates/balatro-fast` 编译：
+`CARGO_TARGET_DIR=tools/cargo-target PYO3_PYTHON=... cargo build --release`，
+产物改名 `_fast.dll → _fast.pyd` 放进 `external/PRNT/src/prnt/`。
+
+## 环境
+
+- Python 3.12（venv：`external/PRNT/.venv`）；torch（CUDA）、rayon/pyo3 走 Rust 扩展
+- 关键依赖：`jackdaw-v0.3.2`（引擎）+ `PRNT`（算法与网络）
+- 观测：`D_GLOBAL 467`（v3.2）/ `479`（v3.3+，多了 12 维历史统计）；`D_PRIV 86`、`D_TOKEN 34`、
+  `D_PREVIEW 18`、`MAX_TOKENS 54`、`NUM_SUBSETS 637`、`ACTION_DIM 1377`、`HANDLE_WINDOW 10`
+
+## 没进仓库的东西（`.gitignore` 里逐条写着）
+
+- `*.pt` / `models/**`（只留 `models/README.md`）、`runs/`、`logs/`、`eval/`、`*.zip`
+- `tools/`（本机 cargo/uv/python 工具链 8 GB）、`.venv/`、`external/PRNT/target/`、`__pycache__`
+- **`scratch_v4/`（v4 的工作目录）**、`V33_STRUCT_PLAN.md` / `V33D_DISTILL_PLAN.md`（v3.3 / v3.3d）
+- **内部信息**：`.secrets/`（租用机凭据）、`HANDOFF.md`（交接单，含机器地址）、
+  `RL_THREAD_TRANSCRIPT.md`（另一窗口的聊天记录）
+
+## 许可 / 致谢
+
+- [PRNT](https://github.com/njiedev/PRNT)（MIT）—— 训练器、网络、观测/动作空间、种子面板；
+  本文的 v1 数字就是 PRNT 六阶段配方跑出来的，后面的 v2/v3/v3.2 都在它上面改。
+- [jackdaw](https://github.com/TylerFlar/jackdaw-balatro)（MIT）—— Balatro 1.0.1o 引擎的 Rust 移植
+  （`crates/jackdaw-v0.3.2/` 是 vendored 副本，带两处补丁：Boss 候选哨兵、`won` 判定见上文）。
+- 模型设计参考 [AlphaDefect](https://arxiv.org/abs/2611.31076)（STS2）与
+  [SpireNet](https://arxiv.org/abs/2612.14299)（固定预算下小网赢过大网）。
+- 本仓库自己的代码/文档：MIT（或按作者意愿）。
+
+⚠️ 本仓库不含 Balatro 游戏本体或任何美术资源；引擎是 jackdaw（社区的开源重实现）。

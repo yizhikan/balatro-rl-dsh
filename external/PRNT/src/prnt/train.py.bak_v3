@@ -1,0 +1,1623 @@
+"""From-scratch AlphaDefect-inspired Two-Timescale SMDP PPO trainer for Balatro.
+
+Key ingredients:
+- Single shared Entity Transformer (`bf16` trunk, `fp32` semantic heads & HL-Gauss critics)
+- Zero-copy parallel Rust `FastBalatroVecEnv` (with leak-free exact 637-subset previews)
+- Two-Timescale SMDP GAE (gamma=1.0) with independent tactical vs. macro advantage
+  standardization and separate entropy bonuses (higher exploration on shops/skips)
+- Hybrid Muon (hidden 2D Transformer matrices) + AdamW (embeddings, norms, heads)
+- EMA model tracking & periodic locked-seed DEV-500 evaluation
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from prnt.boss_practice import BossPracticeBuffer, value_to_win_prob
+from prnt.env import (
+    ACTION_DIM,
+    D_GLOBAL,
+    D_PREVIEW,
+    D_PRIV,
+    D_TOKEN,
+    MAX_TOKENS,
+    NUM_SUBSETS,
+    FastBalatroVecEnv,
+)
+from prnt.evaluate import evaluate_model
+from prnt.model import BalatroEntityNet, ModelConfig, load_state_dict_compat
+from prnt.ppo import (
+    ModelEMA,
+    build_muon_adamw_optimizers,
+    compute_two_timescale_gae,
+)
+
+
+@dataclass
+class TrainConfig:
+    # Environment
+    num_envs: int = 128
+    num_threads: int = 4
+    rollout_steps: int = 128  # Batch B = num_envs * rollout_steps (16,384 default; scale to 65k+)
+    back_keys: tuple[str, ...] = ("b_red",)
+    stakes: tuple[int, ...] = (1,)
+    max_steps_per_ep: int = 2500
+    max_free_moves: int = 6
+    reward_mode: str = "milestone"
+    zero_previews: bool = False
+    seed: int = 42
+
+    # Model
+    d_model: int = 256
+    n_layers: int = 6
+    n_heads: int = 8
+    d_ff: int = 1024
+    d_subset: int = 64
+
+    # PPO & Two-Timescale SMDP GAE
+    total_steps: int = 1_000_000
+    gamma: float = 1.0
+    lam_tac: float = 0.95
+    lam_mac: float = 0.95
+    ppo_epochs: int = 2
+    minibatch_size: int = 2048
+    microbatch_size: int = 512  # Gradient accumulation slice; stays <2.5 GB VRAM on RTX 4060
+    clip_eps: float = 0.2
+    target_kl: float = 0.03
+    vf_coef: float = 1.0
+    aux_coef: float = 0.25  # [v2] outcome 辅助头（预测本局是否赢）的损失系数
+    future_coef: float = 0.05  # [v2] future-readout（12 步后价值目标）的损失系数
+    ent_coef_tac: float = 0.003
+    ent_coef_mac: float = 0.005
+    max_grad_norm: float = 1.0
+    lr_muon: float = 1.0e-3
+    lr_adam: float = 5.0e-4
+    ema_decay: float = 0.995
+
+    # Logging, eval & checkpoints
+    run_dir: str = "runs/default"
+    log_every: int = 1
+    eval_every: int = 20
+    eval_seeds: int = 64
+    eval_batch_envs: int = 64
+    eval_stake: int | None = None
+    eval_all_decks: bool = False
+    save_every: int = 20
+    resume: str | None = None
+    compile: bool = False
+
+    # Saved-state late-ante boss practice (an ablation; off by default) & plateau LR halving
+    boss_practice_prob: float = 0.0
+    boss_practice_min_ante: int = 5
+    boss_practice_capacity: int = 4096
+    boss_practice_warmup: int = 128
+    boss_practice_max_replays: int = 12
+    boss_practice_capture_prob: float = 0.35
+    # [v2 · Phase 4a] 失败驱动重开：练习采样按「死在哪」加权；失败后可用同一局种子重打
+    boss_practice_failure_driven: bool = False
+    retry_same_seed_prob: float = 0.0
+    retry_same_seed_max: int = 2
+    retry_same_seed_resample: bool = False
+    # [v3 · 三级回退阶梯] 失败后：先退回「死掉的那个盲注开始」重打几次 → 再退回「当前底注开始」
+    # （= 3 个盲注前）→ 最后退回「整局开始」。三格都是「允许重打的次数」，全 0 = 关闭。
+    retry_ladder: tuple[int, int, int] = (0, 0, 0)
+    ladder_blind_snap_prob: float = 0.35  # 盲注起始快照的采样率（快照 ~0.5ms/个，采样省时间）
+    ladder_blind_min_ante: int = 2  # 低于这个底注不留「盲注起始」快照（早期基本死不了）
+    # [v3] 重掷 Boss 可达性：练习恢复里按概率构造「高致死 Boss + Director's Cut + $10」
+    reroll_practice_prob: float = 0.0
+    reroll_practice_min_ante: int = 4
+    # [v3] 买券/买 Luchador 探索奖励（前 N 步线性退火到 0）
+    voucher_explore_bonus: float = 0.0
+    voucher_explore_steps: int = 50_000_000
+    # [v3 · 金钱规划] aux 头第 3 输出（预测 12 步后的钱）的损失系数
+    money_coef: float = 0.0
+    lr_plateau_patience: int = 0
+    lr_min_scale: float = 0.125
+
+
+def _unwrap_model(model: Any) -> BalatroEntityNet:
+    """Return the underlying `BalatroEntityNet` whether compiled or eager."""
+    return getattr(model, "_orig_mod", model)
+
+
+class RolloutBuffer:
+    """Host-pinned rollout storage for `(T, N)` trajectories."""
+
+    def __init__(self, t_steps: int, n_envs: int, *, pin_memory: bool = False) -> None:
+        self.t_steps = t_steps
+        self.n_envs = n_envs
+        kw = {"pin_memory": pin_memory}
+
+        self.global_feats = torch.zeros((t_steps, n_envs, D_GLOBAL), dtype=torch.float32, **kw)
+        self.tok_valid = torch.zeros((t_steps, n_envs, MAX_TOKENS), dtype=torch.bool, **kw)
+        self.tok_kind = torch.zeros((t_steps, n_envs, MAX_TOKENS), dtype=torch.int16, **kw)
+        self.tok_center = torch.zeros((t_steps, n_envs, MAX_TOKENS), dtype=torch.int16, **kw)
+        self.tok_slot = torch.zeros((t_steps, n_envs, MAX_TOKENS), dtype=torch.int16, **kw)
+        self.tok_feats = torch.zeros(
+            (t_steps, n_envs, MAX_TOKENS, D_TOKEN), dtype=torch.float32, **kw
+        )
+        # Store play_previews in bf16 on CUDA to halve RAM & PCIe transfer (2.67 GB -> 1.33 GB).
+        prev_dtype = torch.bfloat16 if pin_memory else torch.float32
+        self.play_previews = torch.zeros(
+            (t_steps, n_envs, NUM_SUBSETS, D_PREVIEW), dtype=prev_dtype, **kw
+        )
+        self.action_mask = torch.zeros((t_steps, n_envs, ACTION_DIM), dtype=torch.bool, **kw)
+        self.is_macro = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+
+        self.actions = torch.zeros((t_steps, n_envs), dtype=torch.int64, **kw)
+        self.log_probs = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.v_tac = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.v_mac = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.rewards = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.dones = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # [v2] 特权特征（非对称 critic）与 outcome 辅助目标
+        self.priv_feats = torch.zeros((t_steps, n_envs, D_PRIV), dtype=torch.float32, **kw)
+        self.ep_outcome = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.aux_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.aux_mask = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # [v2.1] outcome 辅助头 2 个标签：0=整局是否赢 / 1=当前盲注是否通过（STS2 fight outcome）
+        self.blind_clear = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        self.terminated = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        self.blind_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.blind_mask = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # [v2] future-readout 目标：12 步后的 returns + 有效掩码
+        self.fut_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+        self.fut_mask = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # [v3 · 金钱规划] 12 步后的钱（dollars/25），给 aux 头第 3 个输出用（复用 fut_mask）
+        self.money_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
+
+
+def _fix_optimizer_state_shapes(opt: torch.optim.Optimizer) -> int:
+    """[v2.1] 把形状对不上的优化器状态（换了 head 的宽度后）换成零张量。
+
+    `opt.load_state_dict()` 不会校验形状，直接 step 就会炸
+    （`output with shape [1,256] doesn't match the broadcast shape [2,256]`）。
+    这里把不匹配的动量/方差清零，保留 `step` 计数。
+    """
+    fixed = 0
+    for p, st in opt.state.items():
+        if not st:
+            continue
+        for k, v in list(st.items()):
+            if k == "step":  # 标量计数，不碰（清了会把 bias correction 弄成 0）
+                continue
+            if torch.is_tensor(v) and v.ndim > 0 and v.shape != p.shape:
+                st[k] = torch.zeros_like(p)
+                fixed += 1
+    return fixed
+
+
+# [v3] 重掷 Boss 可达性：把练习局快照改造成「高致死 Boss + Director's Cut + ≥$10」的选盲注状态。
+# 依据：金注 400 局里 Director's Cut 出现 58 局、机器人一次没买 ⇒ reroll_boss 合法 0 次，
+# 这个动作价值永远学不到。构造化练习（照 SpireNet 的 supplied-deck practice）让它真的遇到。
+REROLL_KILLER_BOSSES: tuple[str, ...] = (
+    "bl_wall", "bl_needle", "bl_water", "bl_mouth", "bl_club",
+    "bl_eye", "bl_arm", "bl_wheel", "bl_flint", "bl_fish",
+)
+V_DIRECTORS_CUT_KEY = "v_directors_cut"
+
+
+def construct_reroll_snapshot(snap_json: str, boss_key: str, money: float = 10.0) -> str | None:
+    """改一份 BlindSelect 快照：给 Director's Cut 券、补钱、把本底注 Boss 换成一个「致死 Boss」。
+
+    返回新快照 JSON；如果不是选盲注阶段 / 结构不符则返回 None（调用方跳过）。
+    """
+    try:
+        snap = json.loads(snap_json)
+    except Exception:  # noqa: BLE001
+        return None
+    if snap.get("phase") != "blind_select":
+        return None
+    sets = snap.setdefault("sets", {})
+    used = list(sets.get("used_vouchers") or [])
+    if V_DIRECTORS_CUT_KEY not in used:
+        used.append(V_DIRECTORS_CUT_KEY)
+    sets["used_vouchers"] = used
+    game = snap.setdefault("game", {})
+    game["dollars"] = max(float(game.get("dollars", 0.0)), float(money))
+    rr = snap.setdefault("round_resets", {})
+    choices = rr.setdefault("blind_choices", {})
+    choices["Boss"] = boss_key
+    rr["boss_rerolled"] = False
+    return json.dumps(snap)
+
+
+# [v3] 买「稀有高价值道具」的探索奖励：Director's Cut / Retcon 优惠券、Luchador 小丑。
+# 金注 400 局里机器人从未买过 Director's Cut ⇒ reroll_boss 永远不合法；给一个随步数退火的
+# 小奖励让这条支线先被探索到（之后靠 critic 自己决定值不值）。
+VOUCHER_BUY_ACT_START = 1295  # 4 个优惠券槽位
+SHOP_BUY_ACT_START = 1283  # 6 个商店卡槽位
+VOUCHER_TOKEN_START = 40  # VOUCHER_SLICE = 40..44
+SHOP_CARD_TOKEN_START = 34  # SHOP_CARD_SLICE = 34..40
+TOK_CENTER_DIRECTORS_CUT = 231  # CenterId(230) + 1
+TOK_CENTER_RETCON = 232  # CenterId(231) + 1
+TOK_CENTER_LUCHADOR = 77  # CenterId(76) + 1
+
+
+def voucher_explore_bonus(
+    batch: Any, acts: np.ndarray, cfg: Any, global_step: int
+) -> np.ndarray | None:
+    """返回这一步的探索奖励向量（无命中则 None）。"""
+    if cfg.voucher_explore_bonus <= 0.0:
+        return None
+    anneal = 1.0 - float(global_step) / max(1.0, float(cfg.voucher_explore_steps))
+    if anneal <= 0.0:
+        return None
+    n = int(acts.shape[0])
+    bonus = np.zeros(n, dtype=np.float32)
+    va = (acts >= VOUCHER_BUY_ACT_START) & (acts < VOUCHER_BUY_ACT_START + 4)
+    if bool(va.any()):
+        idx = np.flatnonzero(va)
+        slot = acts[idx] - VOUCHER_BUY_ACT_START
+        centers = batch.tok_center[idx, VOUCHER_TOKEN_START + slot]
+        hit = (centers == TOK_CENTER_DIRECTORS_CUT) | (centers == TOK_CENTER_RETCON)
+        bonus[idx[hit]] += cfg.voucher_explore_bonus * anneal
+    ba = (acts >= SHOP_BUY_ACT_START) & (acts < SHOP_BUY_ACT_START + 6)
+    if bool(ba.any()):
+        idx = np.flatnonzero(ba)
+        slot = acts[idx] - SHOP_BUY_ACT_START
+        centers = batch.tok_center[idx, SHOP_CARD_TOKEN_START + slot]
+        hit = centers == TOK_CENTER_LUCHADOR
+        bonus[idx[hit]] += cfg.voucher_explore_bonus * anneal
+    return bonus if float(bonus.max()) > 0.0 else None
+
+
+def _standardize_masked(x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Standardize elements selected by `mask` independently; leave others untouched."""
+    count = int(mask.sum().item())
+    if count <= 1:
+        return x
+    vals = x[mask]
+    mean = vals.mean()
+    std = vals.std(unbiased=False).clamp(min=1e-6)
+    out = x.clone()
+    out[mask] = (vals - mean) / std
+    return out
+
+
+def ppo_update(
+    model: Any,
+    opt_muon: torch.optim.Optimizer,
+    opt_adam: torch.optim.Optimizer,
+    ema: ModelEMA,
+    buf: RolloutBuffer,
+    advantages: torch.Tensor,  # (T, N) on CPU
+    returns: torch.Tensor,  # (T, N) on CPU
+    cfg: TrainConfig,
+    device: torch.device,
+) -> dict[str, float]:
+    """Run clipped PPO epochs with separate tactical/macro advantage norm & HL-Gauss critics."""
+    raw_model = _unwrap_model(model)
+    t_steps, n_envs = buf.rewards.shape
+    total_b = t_steps * n_envs
+
+    flat_is_macro = buf.is_macro.reshape(total_b)
+    flat_adv = advantages.reshape(total_b)
+    # AlphaDefect Section 2.3: standardize tactical & macro advantages independently.
+    flat_adv = _standardize_masked(flat_adv, ~flat_is_macro)
+    flat_adv = _standardize_masked(flat_adv, flat_is_macro)
+
+    flat_ret = returns.reshape(total_b)
+    flat_act = buf.actions.reshape(total_b)
+    flat_old_lp = buf.log_probs.reshape(total_b)
+
+    flat_g = buf.global_feats.reshape(total_b, D_GLOBAL)
+    flat_tv = buf.tok_valid.reshape(total_b, MAX_TOKENS)
+    flat_tk = buf.tok_kind.reshape(total_b, MAX_TOKENS)
+    flat_tc = buf.tok_center.reshape(total_b, MAX_TOKENS)
+    flat_ts = buf.tok_slot.reshape(total_b, MAX_TOKENS)
+    flat_tf = buf.tok_feats.reshape(total_b, MAX_TOKENS, D_TOKEN)
+    flat_pr = buf.play_previews.reshape(total_b, NUM_SUBSETS, D_PREVIEW)
+    flat_mk = buf.action_mask.reshape(total_b, ACTION_DIM)
+    # [v2] 特权特征 + outcome 辅助目标
+    flat_pf = buf.priv_feats.reshape(total_b, D_PRIV)
+    flat_aux_t = buf.aux_target.reshape(total_b)
+    flat_aux_m = buf.aux_mask.reshape(total_b)
+    flat_bld_t = buf.blind_target.reshape(total_b)
+    flat_bld_m = buf.blind_mask.reshape(total_b)
+    # [v2] future-readout 目标（12 步后的 returns）
+    flat_fut_t = buf.fut_target.reshape(total_b)
+    flat_fut_m = buf.fut_mask.reshape(total_b)
+    flat_mon_t = buf.money_target.reshape(total_b)
+
+    model.train()
+    mb = min(cfg.minibatch_size, total_b)
+    micro = min(cfg.microbatch_size, mb)
+    pg_losses: list[float] = []
+    v_losses: list[float] = []
+    aux_losses: list[float] = []
+    fut_losses: list[float] = []
+    money_losses: list[float] = []
+    ent_tac_list: list[float] = []
+    ent_mac_list: list[float] = []
+    kls: list[float] = []
+    clip_fracs: list[float] = []
+    early_stopped = False
+
+    for _epoch in range(cfg.ppo_epochs):
+        perm = torch.randperm(total_b)
+        for start in range(0, total_b, mb):
+            mb_idx = perm[start : start + mb]
+            mb_len = int(mb_idx.numel())
+
+            opt_muon.zero_grad(set_to_none=True)
+            opt_adam.zero_grad(set_to_none=True)
+
+            mb_kl_sum = 0.0
+            mb_clip_sum = 0.0
+            mb_pg_sum = 0.0
+            mb_vf_sum = 0.0
+            mb_aux_sum = 0.0
+            mb_fut_sum = 0.0
+            mb_money_sum = 0.0
+            mb_tac_ent_sum = 0.0
+            mb_tac_cnt = 0
+            mb_mac_ent_sum = 0.0
+            mb_mac_cnt = 0
+
+            for m_start in range(0, mb_len, micro):
+                idx = mb_idx[m_start : m_start + micro]
+                chunk_len = int(idx.numel())
+                weight = chunk_len / mb_len
+
+                g = flat_g[idx].to(device, non_blocking=True)
+                tv = flat_tv[idx].to(device, non_blocking=True)
+                tk = flat_tk[idx].to(device, non_blocking=True)
+                tc = flat_tc[idx].to(device, non_blocking=True)
+                ts = flat_ts[idx].to(device, non_blocking=True)
+                tf = flat_tf[idx].to(device, non_blocking=True)
+                pr = flat_pr[idx].to(device, non_blocking=True)
+                mk = flat_mk[idx].to(device, non_blocking=True)
+                pf = flat_pf[idx].to(device, non_blocking=True)
+
+                act = flat_act[idx].to(device, non_blocking=True)
+                old_lp = flat_old_lp[idx].to(device, non_blocking=True)
+                adv = flat_adv[idx].to(device, non_blocking=True)
+                ret = flat_ret[idx].to(device, non_blocking=True)
+                mac = flat_is_macro[idx].to(device, non_blocking=True)
+                tac = ~mac
+
+                logits, _, _, v_tac_logits, v_mac_logits, aux_logit, future_corr = model(
+                    g, tv, tk, tc, ts, tf, pr, mk, pf
+                )
+                log_probs_all = F.log_softmax(logits, dim=-1)
+                probs_all = log_probs_all.exp()
+                new_lp = log_probs_all.gather(-1, act.unsqueeze(-1)).squeeze(-1)
+
+                entropy = -(probs_all * log_probs_all.clamp(min=-100.0)).sum(dim=-1)
+
+                log_ratio = (new_lp - old_lp).clamp(-20.0, 20.0)
+                ratio = log_ratio.exp()
+                with torch.no_grad():
+                    mb_kl_sum += float(((ratio - 1.0) - log_ratio).sum().item())
+                    mb_clip_sum += float(((ratio - 1.0).abs() > cfg.clip_eps).float().sum().item())
+
+                surr1 = ratio * adv
+                surr2 = ratio.clamp(1.0 - cfg.clip_eps, 1.0 + cfg.clip_eps) * adv
+                pg_loss = -torch.min(surr1, surr2).mean()
+
+                v_loss_tac = raw_model.hl_gauss_loss(v_tac_logits, ret)
+                v_loss_mac = raw_model.hl_gauss_loss(v_mac_logits, ret)
+                v_loss = torch.where(mac, v_loss_mac, v_loss_tac).mean()
+
+                # [v2.1] outcome 辅助头损失（2 个输出）：0=本局是否赢 / 1=当前盲注是否通过
+                if cfg.aux_coef > 0.0 and bool((flat_aux_m[idx] | flat_bld_m[idx]).any()):
+                    a_t = flat_aux_t[idx].to(device, non_blocking=True)
+                    a_m = flat_aux_m[idx].to(device, non_blocking=True)
+                    b_t = flat_bld_t[idx].to(device, non_blocking=True)
+                    b_m = flat_bld_m[idx].to(device, non_blocking=True)
+                    if aux_logit.dim() > 1 and aux_logit.shape[-1] >= 2:
+                        lg_win, lg_blind = aux_logit[:, 0], aux_logit[:, 1]
+                    else:  # 单输出旧结构兜底
+                        lg_win, lg_blind = aux_logit.reshape(-1), aux_logit.reshape(-1)
+                    aux_all = (
+                        F.binary_cross_entropy_with_logits(lg_win, a_t, reduction="none")
+                        * a_m.float()
+                        + F.binary_cross_entropy_with_logits(lg_blind, b_t, reduction="none")
+                        * b_m.float()
+                    )
+                    aux_loss = aux_all.sum() / (
+                        a_m.float().sum() + b_m.float().sum()
+                    ).clamp(min=1.0)
+                else:
+                    aux_loss = torch.zeros((), device=device)
+
+                ent_coef = torch.where(
+                    mac,
+                    torch.full_like(entropy, cfg.ent_coef_mac),
+                    torch.full_like(entropy, cfg.ent_coef_tac),
+                )
+                ent_bonus = (ent_coef * entropy).mean()
+
+                # [v2/v3] future-readout loss：对**所有**动作族（出牌/弃牌/meta/买券/开包/买卖…）
+                # 预测「12 步后的价值目标」（AlphaDefect §2.2，horizon=12，系数默认 0.05），
+                # 只在被选中的动作上监督。=> 每个动作都有逐候选价值估算。
+                if cfg.future_coef > 0.0:
+                    fut_ai = act.clamp(0, ACTION_DIM - 1)
+                    fut_pred = future_corr.gather(1, fut_ai.unsqueeze(-1)).squeeze(-1)
+                    fut_t = flat_fut_t[idx].to(device, non_blocking=True)
+                    fut_m = flat_fut_m[idx].to(device, non_blocking=True)
+                    if bool(fut_m.any()):
+                        fut_err = (fut_pred - fut_t) ** 2
+                        future_loss = (fut_err * fut_m.float()).sum() / fut_m.float().sum()
+                    else:
+                        future_loss = torch.zeros((), device=device)
+                else:
+                    future_loss = torch.zeros((), device=device)
+
+                # [v3 · 金钱规划] aux 头第 3 个输出：预测 12 步后的钱（dollars/25），
+                # 让 trunk 显式建模「花钱→未来现金/利息变少」的动力学（复用 12 步窗口 mask）。
+                if (
+                    cfg.money_coef > 0.0
+                    and aux_logit.dim() > 1
+                    and aux_logit.shape[-1] >= 3
+                ):
+                    mon_pred = aux_logit[:, 2]
+                    mon_t = flat_mon_t[idx].to(device, non_blocking=True)
+                    mon_m = flat_fut_m[idx].to(device, non_blocking=True)
+                    if bool(mon_m.any()):
+                        mon_err = (mon_pred - mon_t) ** 2
+                        money_loss = (mon_err * mon_m.float()).sum() / mon_m.float().sum()
+                    else:
+                        money_loss = torch.zeros((), device=device)
+                else:
+                    money_loss = torch.zeros((), device=device)
+
+                loss = (
+                    pg_loss
+                    + cfg.vf_coef * v_loss
+                    + cfg.aux_coef * aux_loss
+                    + cfg.future_coef * future_loss
+                    + cfg.money_coef * money_loss
+                    - ent_bonus
+                ) * weight
+                loss.backward()
+
+                mb_pg_sum += float(pg_loss.item()) * chunk_len
+                mb_vf_sum += float(v_loss.item()) * chunk_len
+                mb_aux_sum += float(aux_loss.item()) * chunk_len
+                mb_fut_sum += float(future_loss.item()) * chunk_len
+                mb_money_sum += float(money_loss.item()) * chunk_len
+                if bool(tac.any()):
+                    mb_tac_ent_sum += float(entropy[tac].sum().item())
+                    mb_tac_cnt += int(tac.sum().item())
+                if bool(mac.any()):
+                    mb_mac_ent_sum += float(entropy[mac].sum().item())
+                    mb_mac_cnt += int(mac.sum().item())
+
+            approx_kl = mb_kl_sum / mb_len
+            if cfg.target_kl > 0.0 and approx_kl > 1.5 * cfg.target_kl:
+                opt_muon.zero_grad(set_to_none=True)
+                opt_adam.zero_grad(set_to_none=True)
+                early_stopped = True
+                break
+
+            torch.nn.utils.clip_grad_norm_(raw_model.parameters(), cfg.max_grad_norm)
+            opt_muon.step()
+            opt_adam.step()
+            ema.update(raw_model)
+
+            pg_losses.append(mb_pg_sum / mb_len)
+            v_losses.append(mb_vf_sum / mb_len)
+            aux_losses.append(mb_aux_sum / mb_len)
+            fut_losses.append(mb_fut_sum / mb_len)
+            money_losses.append(mb_money_sum / mb_len)
+            kls.append(approx_kl)
+            clip_fracs.append(mb_clip_sum / mb_len)
+            if mb_tac_cnt > 0:
+                ent_tac_list.append(mb_tac_ent_sum / mb_tac_cnt)
+            if mb_mac_cnt > 0:
+                ent_mac_list.append(mb_mac_ent_sum / mb_mac_cnt)
+
+        if early_stopped:
+            break
+
+    return {
+        "pg_loss": float(np.mean(pg_losses)) if pg_losses else 0.0,
+        "v_loss": float(np.mean(v_losses)) if v_losses else 0.0,
+        "aux_loss": float(np.mean(aux_losses)) if aux_losses else 0.0,
+        "future_loss": float(np.mean(fut_losses)) if fut_losses else 0.0,
+        "money_loss": float(np.mean(money_losses)) if money_losses else 0.0,
+        "ent_tac": float(np.mean(ent_tac_list)) if ent_tac_list else 0.0,
+        "ent_mac": float(np.mean(ent_mac_list)) if ent_mac_list else 0.0,
+        "approx_kl": float(np.mean(kls)) if kls else 0.0,
+        "clip_frac": float(np.mean(clip_fracs)) if clip_fracs else 0.0,
+        "early_stop": 1.0 if early_stopped else 0.0,
+    }
+
+
+def train(cfg: TrainConfig) -> dict[str, float]:
+    """Run the full Two-Timescale SMDP PPO training loop."""
+    torch.manual_seed(cfg.seed)
+    np.random.seed(cfg.seed)
+    if torch.cuda.is_available():
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    run_dir = Path(cfg.run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    # [断电可续补丁] 忘记带 --resume 时不要静默覆盖已有进度
+    if not cfg.resume:
+        _ckpts = [
+            p.name
+            for p in (run_dir / "latest.pt", run_dir / "latest.bak.pt", run_dir / "best.pt")
+            if p.exists()
+        ]
+        if _ckpts:
+            raise SystemExit(
+                f"[guard] {run_dir} 里已有 {_ckpts}，但没有传 --resume。\n"
+                f"        续训请用: --resume {run_dir / 'latest.pt'}\n"
+                f"        要新开一局请换一个 --run-dir（或先手动清理该目录）。"
+            )
+        if (run_dir / "metrics.jsonl").exists():
+            print(
+                f"[guard] {run_dir}/metrics.jsonl 已存在但无检查点可续；"
+                f"本次运行的指标会追加到同一文件。",
+                flush=True,
+            )
+    (run_dir / "config.json").write_text(json.dumps(asdict(cfg), indent=2))
+
+    if cfg.reward_mode == "milestone_ante":
+        # [v3] 更细里程碑：最大回报 = 4.0 胜 + 24 盲(0.10/Boss 0.25) + 8 底注(0.12) = 8.56
+        v_min, v_max = (-0.5, 9.0)
+    elif cfg.reward_mode == "milestone":
+        v_min, v_max = (-0.5, 8.2)
+    else:
+        v_min, v_max = (-0.2, 1.2)
+    mcfg = ModelConfig(
+        d_model=cfg.d_model,
+        n_layers=cfg.n_layers,
+        n_heads=cfg.n_heads,
+        d_ff=cfg.d_ff,
+        d_subset=cfg.d_subset,
+        value_min=v_min,
+        value_max=v_max,
+    )
+    raw_model = BalatroEntityNet(mcfg).to(device)
+    opt_muon, opt_adam = build_muon_adamw_optimizers(
+        raw_model, lr_muon=cfg.lr_muon, lr_adam=cfg.lr_adam
+    )
+    ema = ModelEMA(raw_model, decay=cfg.ema_decay)
+
+    global_step = 0
+    update_idx = 0
+    best_win_rate = -1.0
+    best_eval_ante = -1.0
+    evals_since_improve = 0
+    lr_scale = 1.0
+
+    if cfg.resume:
+        # [断电可续补丁] 带降级：主检查点损坏时依次尝试 .bak / best.pt / best.bak.pt
+        ckpt, resume_used = _load_ckpt_with_fallback(Path(cfg.resume), run_dir, device, mcfg)
+        model_sd = {k.removeprefix("_orig_mod."): v for k, v in ckpt["model"].items()}
+        ema_sd = {k.removeprefix("_orig_mod."): v for k, v in ckpt["ema"].items()}
+        load_state_dict_compat(raw_model, model_sd)
+        load_state_dict_compat(ema.module, ema_sd)
+        opt_muon.load_state_dict(ckpt["opt_muon"])
+        opt_adam.load_state_dict(ckpt["opt_adam"])
+        n_fixed = _fix_optimizer_state_shapes(opt_muon) + _fix_optimizer_state_shapes(opt_adam)
+        if n_fixed:
+            print(
+                f"[resume] 优化器状态里有 {n_fixed} 个张量形状与当前模型不符（换了 head 宽度），已清零重来",
+                flush=True,
+            )
+        global_step = int(ckpt.get("global_step", 0))
+        update_idx = int(ckpt.get("update_idx", 0))
+        # Reset best_win_rate when branching into a fresh run_dir with no best.pt yet.
+        best_win_rate = (
+            float(ckpt.get("best_win_rate", -1.0)) if (run_dir / "best.pt").exists() else -1.0
+        )
+        # [断电可续补丁] 恢复 plateau / eval 状态（否则续训后 LR 会跳回满值、平局被误判为 improved）
+        best_eval_ante = float(ckpt.get("best_eval_ante", -1.0))
+        evals_since_improve = int(ckpt.get("evals_since_improve", 0))
+        lr_scale = float(ckpt.get("lr_scale", 1.0))
+        # [断电可续补丁 · 修正] 跨阶段过渡（检查点来自别的 run_dir）时应按命令行给的 lr 重新开始
+        # —— 与 PRNT 原始行为一致（它每次 resume 都无条件用 cfg 的 lr）。只有同一 run_dir 内
+        # 续训时才保留 plateau 的 LR 缩放，否则会把上一阶段的 plateau 缩减带到下一阶段。
+        if resume_used.parent.resolve() != run_dir.resolve():
+            if lr_scale != 1.0:
+                print(
+                    f"[resume] 跨阶段续训（{resume_used.parent.name} → {run_dir.name}）："
+                    f"lr_scale 从 {lr_scale:.2f} 重置为 1.00（按命令行 lr 开始）",
+                    flush=True,
+                )
+            lr_scale = 1.0
+        ema.num_updates = int(ckpt.get("ema_updates", update_idx))
+        # Honor the configured learning rates (stage-2 cooldown), scaled by the plateau
+        # reduction that was in force when the checkpoint was written.
+        for pg in opt_muon.param_groups:
+            pg["lr"] = cfg.lr_muon * lr_scale
+        for pg in opt_adam.param_groups:
+            pg["lr"] = cfg.lr_adam * lr_scale
+        _restore_rng(ckpt)
+        print(
+            f"[resume] 从 {resume_used} 恢复: step={global_step:,} update={update_idx} "
+            f"lr_scale={lr_scale:.3f} best_wr={best_win_rate:.3f}",
+            flush=True,
+        )
+
+    model: Any = torch.compile(raw_model) if cfg.compile else raw_model
+
+    n_params = sum(p.numel() for p in raw_model.parameters())
+    print(
+        f"Training BalatroEntityNet ({n_params:,} params) on {device} | "
+        f"envs={cfg.num_envs} threads={cfg.num_threads} T={cfg.rollout_steps} "
+        f"B={cfg.num_envs * cfg.rollout_steps:,} previews={not cfg.zero_previews} "
+        f"compile={cfg.compile} boss_practice={cfg.boss_practice_prob:.2f}"
+        f" fail_driven={cfg.boss_practice_failure_driven}"
+        f" retry_same_seed={cfg.retry_same_seed_prob:.2f}x{cfg.retry_same_seed_max}"
+        f" ladder={tuple(cfg.retry_ladder)}"
+    )
+
+    env = FastBalatroVecEnv(
+        num_envs=cfg.num_envs,
+        back_keys=list(cfg.back_keys),
+        stakes=list(cfg.stakes),
+        seed=cfg.seed,
+        num_threads=cfg.num_threads,
+        max_steps=cfg.max_steps_per_ep,
+        max_free_moves=cfg.max_free_moves,
+        reward_mode=cfg.reward_mode,
+        zero_previews=cfg.zero_previews,
+        auto_reset=True,
+    )
+    buf = RolloutBuffer(cfg.rollout_steps, cfg.num_envs, pin_memory=(device.type == "cuda"))
+
+    bp_buf: BossPracticeBuffer | None = None
+    if cfg.boss_practice_prob > 0.0 or cfg.retry_same_seed_prob > 0.0:
+        bp_buf = BossPracticeBuffer(
+            capacity=cfg.boss_practice_capacity,
+            min_ante=cfg.boss_practice_min_ante,
+            max_replays=cfg.boss_practice_max_replays,
+            seed=cfg.seed + 1337,
+            failure_driven=cfg.boss_practice_failure_driven,
+        )
+    bp_capture = cfg.boss_practice_prob > 0.0
+    bp_rng = np.random.default_rng(cfg.seed + 4242)
+    env_practice_sid = np.zeros(cfg.num_envs, dtype=np.int64)
+
+    # [v2 · Phase 4a] 「失败就固定种子再多试几次」：每局开局留一份 run-start 快照，
+    # 本局输掉时以一定概率回滚到同一局开局（同种子、同盲注顺序）再打一遍。
+    retry_enabled = cfg.retry_same_seed_prob > 0.0 and cfg.retry_same_seed_max > 0
+    # [v3] 三级回退阶梯：0=盲注开始 1=当前底注开始(3 盲注前) 2=整局开始
+    ladder_cfg = tuple(int(x) for x in (cfg.retry_ladder or (0, 0, 0)))
+    if len(ladder_cfg) != 3:
+        raise ValueError(f"retry_ladder 需要 3 个数 (blind, ante, run)，收到 {cfg.retry_ladder}")
+    ladder_budget = np.tile(np.array(ladder_cfg, dtype=np.int32)[:, None], (1, cfg.num_envs))
+    ladder_enabled = bool(any(ladder_cfg)) or retry_enabled
+    run_snap: list[str | None] = [None] * cfg.num_envs
+    ante_snap: list[str | None] = [None] * cfg.num_envs
+    blind_snap: list[str | None] = [None] * cfg.num_envs
+    last_ante = np.zeros(cfg.num_envs, dtype=np.int32)
+    retry_left = np.zeros(cfg.num_envs, dtype=np.int32)
+    env_is_retry = np.zeros(cfg.num_envs, dtype=bool)
+    run_start_retries = cfg.retry_same_seed_max
+
+    batch = env.reset()
+    if ladder_enabled:
+        for i in range(cfg.num_envs):
+            run_snap[i] = env.snapshot_env(i)
+            ante_snap[i] = run_snap[i]  # 开局那一刻就是「ante 1 的开始」
+            retry_left[i] = run_start_retries
+            last_ante[i] = int(round(float(batch.global_feats[i, 8]) * 8.0)) or 1
+    prev_phase = np.argmax(batch.global_feats[:, :7], axis=1).astype(np.int8)
+    metrics_path = run_dir / "metrics.jsonl"
+    steps_per_update = cfg.num_envs * cfg.rollout_steps
+    # [断电可续补丁] 保存间隔体检：save_every 单位是「优化器更新次数」
+    _total_updates = max(1, cfg.total_steps // max(1, steps_per_update))
+    if cfg.save_every <= 0:
+        print(
+            "[warn] --save-every <= 0：训练期间不会写检查点，断电将丢失全部进度！",
+            flush=True,
+        )
+    elif cfg.save_every > _total_updates:
+        print(
+            f"[warn] --save-every={cfg.save_every} 大于计划更新数 {_total_updates}："
+            f"周期保存一次都不会触发，只有训练结束时才写 latest.pt（断电=全丢）。"
+            f"建议 <= {max(1, _total_updates // 20)}",
+            flush=True,
+        )
+    else:
+        print(
+            f"[ckpt] 每 {cfg.save_every} 次更新保存一次（每次 {steps_per_update:,} 步，"
+            f"最多丢失 ~{cfg.save_every * steps_per_update:,} 步），计划共 {_total_updates} 次更新",
+            flush=True,
+        )
+    last_metrics: dict[str, float] = {}
+
+    stop_requested = False
+
+    def _handle_stop(signum: int, _frame: Any) -> None:
+        nonlocal stop_requested
+        if not stop_requested:
+            stop_requested = True
+            print(
+                f"\n[signal] Received signal {signum}; finishing current update "
+                f"and saving latest.pt cleanly...",
+                flush=True,
+            )
+
+    prev_sigterm = signal.getsignal(signal.SIGTERM)
+    prev_sigint = signal.getsignal(signal.SIGINT)
+    signal.signal(signal.SIGTERM, _handle_stop)
+    signal.signal(signal.SIGINT, _handle_stop)
+
+    try:
+        while global_step < cfg.total_steps and not stop_requested:
+            t_roll_start = time.perf_counter()
+            ep_wins: list[float] = []
+            ep_antes: list[float] = []
+            ep_rounds: list[float] = []
+            practice_wins: list[float] = []
+            retry_wins: list[float] = []
+            fail_antes: list[float] = []
+            ladder_hits = [0, 0, 0]
+            reroll_practice_hits = 0
+
+            model.eval()
+            with torch.inference_mode():
+                for t in range(cfg.rollout_steps):
+                    # Copy current obs into rollout buffer.
+                    buf.global_feats[t].copy_(torch.from_numpy(batch.global_feats))
+                    buf.tok_valid[t].copy_(torch.from_numpy(batch.tok_valid))
+                    buf.tok_kind[t].copy_(torch.from_numpy(batch.tok_kind))
+                    buf.tok_center[t].copy_(torch.from_numpy(batch.tok_center))
+                    buf.tok_slot[t].copy_(torch.from_numpy(batch.tok_slot))
+                    buf.tok_feats[t].copy_(torch.from_numpy(batch.tok_feats))
+                    buf.play_previews[t].copy_(torch.from_numpy(batch.play_previews))
+                    buf.action_mask[t].copy_(torch.from_numpy(batch.action_mask))
+                    buf.is_macro[t].copy_(torch.from_numpy(batch.is_macro))
+                    buf.priv_feats[t].copy_(torch.from_numpy(batch.priv_feats))
+
+                    g = buf.global_feats[t].to(device, non_blocking=True)
+                    tv = buf.tok_valid[t].to(device, non_blocking=True)
+                    tk = buf.tok_kind[t].to(device, non_blocking=True)
+                    tc = buf.tok_center[t].to(device, non_blocking=True)
+                    ts = buf.tok_slot[t].to(device, non_blocking=True)
+                    tf = buf.tok_feats[t].to(device, non_blocking=True)
+                    pr = buf.play_previews[t].to(device, non_blocking=True)
+                    mk = buf.action_mask[t].to(device, non_blocking=True)
+                    pf = buf.priv_feats[t].to(device, non_blocking=True)
+
+                    logits, v_tac, v_mac, _, _, _, _ = model(g, tv, tk, tc, ts, tf, pr, mk, pf)
+                    log_p = F.log_softmax(logits, dim=-1)
+                    probs = log_p.exp()
+                    act = torch.multinomial(probs, num_samples=1).squeeze(-1)
+                    act_lp = log_p.gather(-1, act.unsqueeze(-1)).squeeze(-1)
+
+                    buf.actions[t].copy_(act.cpu())
+                    buf.log_probs[t].copy_(act_lp.cpu())
+                    buf.v_tac[t].copy_(v_tac.cpu())
+                    buf.v_mac[t].copy_(v_mac.cpu())
+
+                    _acts_t = buf.actions[t].numpy()
+                    _vbonus = voucher_explore_bonus(batch, _acts_t, cfg, global_step)
+                    batch = env.step(_acts_t)
+                    done = batch.terminated | batch.truncated
+                    if _vbonus is not None:
+                        buf.rewards[t].copy_(torch.from_numpy(batch.rewards + _vbonus))
+                    else:
+                        buf.rewards[t].copy_(torch.from_numpy(batch.rewards))
+                    buf.dones[t].copy_(torch.from_numpy(done))
+                    # [v2] 记录「本步结束的那一局是否赢」→ 供 outcome 辅助头当标签
+                    buf.ep_outcome[t].copy_(
+                        torch.from_numpy(
+                            np.where(done, batch.ep_won.astype(np.float32), 0.0).astype(np.float32)
+                        )
+                    )
+                    # [v2.1] 本步是否「通过了当前盲注」（milestone 奖励里通过盲注 = +0.10 / Boss +0.25，
+                    # 自由移动只有 -0.001，胜利另有 +4.0）→ 给「当前战斗结果」辅助头当标签
+                    buf.blind_clear[t].copy_(
+                        torch.from_numpy((batch.rewards > 0.05).astype(np.bool_))
+                    )
+                    buf.terminated[t].copy_(torch.from_numpy(batch.terminated.astype(np.bool_)))
+
+                    if bool(done.any()):
+                        done_indices = np.flatnonzero(done)
+                        for idx_i in done_indices:
+                            i = int(idx_i)
+                            won_i = bool(batch.ep_won[i])
+                            sid_i = int(env_practice_sid[i])
+                            finished_was_practice = sid_i > 0
+                            if sid_i > 0:
+                                practice_wins.append(float(won_i))
+                                if bp_buf is not None:
+                                    bp_buf.record_outcome(sid_i, won_i)
+                                env_practice_sid[i] = 0
+                            else:
+                                ep_wins.append(float(won_i))
+                                ep_antes.append(float(batch.ep_ante[i]))
+                                ep_rounds.append(float(batch.ep_rounds[i]))
+                                if env_is_retry[i]:
+                                    retry_wins.append(float(won_i))
+                                    env_is_retry[i] = False
+                                # [v2 · Phase 4a] 失败剖面：整局输在哪个底注
+                                if not won_i:
+                                    fail_antes.append(float(batch.ep_ante[i]))
+                                    if bp_buf is not None:
+                                        bp_buf.note_failure(int(round(float(batch.ep_ante[i]))))
+
+                            # Optionally start next episode from a saved late-ante state.
+                            restored = False
+                            if (
+                                bp_capture
+                                and bp_buf is not None
+                                and len(bp_buf) >= cfg.boss_practice_warmup
+                                and float(bp_rng.random()) < cfg.boss_practice_prob
+                            ):
+                                entry = bp_buf.sample()
+                                if entry is not None:
+                                    rseed = int(bp_rng.integers(1, 2**62))
+                                    env.restore_and_encode(i, entry.snapshot_json, rseed)
+                                    env_practice_sid[i] = entry.state_id
+                                    restored = True
+                                    run_snap[i] = None
+                                    ante_snap[i] = None
+                                    blind_snap[i] = None
+                                    ladder_budget[:, i] = 0
+                                    retry_left[i] = 0
+
+                            # [v3] 重掷 Boss 可达性：以一定概率把恢复改成「高致死 Boss + Director's
+                            # Cut + ≥$10」的选盲注状态（否则 reroll_boss 永远不合法，学不到）
+                            if (
+                                not restored
+                                and not finished_was_practice
+                                and cfg.reroll_practice_prob > 0.0
+                                and float(bp_rng.random()) < cfg.reroll_practice_prob
+                            ):
+                                snap_src = ante_snap[i] if ante_snap[i] is not None else run_snap[i]
+                                if snap_src is not None and int(last_ante[i]) >= cfg.reroll_practice_min_ante:
+                                    boss_key = REROLL_KILLER_BOSSES[
+                                        int(bp_rng.integers(0, len(REROLL_KILLER_BOSSES)))
+                                    ]
+                                    new_snap = construct_reroll_snapshot(
+                                        snap_src, boss_key, money=10.0
+                                    )
+                                    if new_snap is not None:
+                                        env.restore_and_encode(i, new_snap, None)
+                                        restored = True
+                                        env_is_retry[i] = True
+                                        reroll_practice_hits += 1
+                                        ladder_budget[:, i] = 0
+
+                            if ladder_enabled and not restored:
+                                # [v3] 三级回退阶梯：盲注开始 → 底注开始(3 盲注前) → 整局开始
+                                # （不接受新的随机种子，直到三档预算都用完）
+                                ladder_stage = -1
+                                use_ladder = bool(any(ladder_cfg))
+                                if not finished_was_practice:
+                                    if use_ladder:
+                                        for _stage, _snap in (
+                                            (0, blind_snap[i]),
+                                            (1, ante_snap[i]),
+                                            (2, run_snap[i]),
+                                        ):
+                                            if ladder_budget[_stage, i] > 0 and _snap is not None:
+                                                ladder_stage = _stage
+                                                break
+                                    elif (
+                                        run_snap[i] is not None
+                                        and retry_left[i] > 0
+                                        and float(bp_rng.random()) < cfg.retry_same_seed_prob
+                                    ):
+                                        # 旧模式（ladder=(0,0,0)）：只有「整局同种子重打」，带概率闸
+                                        ladder_stage = 2
+                                if ladder_stage >= 0:
+                                    snap = (blind_snap, ante_snap, run_snap)[ladder_stage][i]
+                                    env.restore_and_encode(
+                                        i,
+                                        snap,
+                                        (
+                                            int(bp_rng.integers(1, 2**62))
+                                            if cfg.retry_same_seed_resample
+                                            else None
+                                        ),
+                                    )
+                                    if use_ladder:
+                                        ladder_budget[ladder_stage, i] -= 1
+                                    else:
+                                        retry_left[i] -= 1
+                                    ladder_hits[ladder_stage] += 1
+                                    env_is_retry[i] = True
+                                else:
+                                    # 接受新的一局（自动 reset 后的开局）：记住开局快照、重置预算
+                                    run_snap[i] = env.snapshot_env(i)
+                                    ante_snap[i] = run_snap[i]
+                                    blind_snap[i] = None
+                                    last_ante[i] = max(1, int(round(float(batch.global_feats[i, 8]) * 8.0)))
+                                    ladder_budget[:, i] = np.array(ladder_cfg, dtype=np.int32)
+                                    retry_left[i] = run_start_retries
+
+                    # [v3] 回退阶梯的快照采集（每个 env 只留最新一份：盲注开始 / 底注开始）
+                    if ladder_enabled:
+                        cur_phase = np.argmax(batch.global_feats[:, :7], axis=1).astype(np.int8)
+                        antes_cur = np.rint(batch.global_feats[:, 8] * 8.0).astype(np.int32)
+                        g_new = batch.global_feats
+                        new_ante = (~done) & (antes_cur > last_ante)
+                        if bool(new_ante.any()):
+                            for idx_i in np.flatnonzero(new_ante):
+                                i = int(idx_i)
+                                ante_snap[i] = env.snapshot_env(i)
+                                last_ante[i] = int(antes_cur[i])
+                                blind_snap[i] = None
+                        if ladder_cfg[0] > 0:
+                            blind_open = (
+                                (~done)
+                                & (cur_phase == 1)
+                                & (prev_phase != 1)
+                                & (g_new[:, 20] <= 0.0)
+                                & (g_new[:, 21] <= 0.0)
+                                & (antes_cur >= cfg.ladder_blind_min_ante)
+                            )
+                            if bool(blind_open.any()):
+                                for idx_i in np.flatnonzero(blind_open):
+                                    i = int(idx_i)
+                                    if float(bp_rng.random()) > cfg.ladder_blind_snap_prob:
+                                        continue
+                                    blind_snap[i] = env.snapshot_env(i)
+
+                    # Capture late-ante blind-start & shop-start snapshots from full runs.
+                    if bp_capture and bp_buf is not None:
+                        # [v2 · Phase 4a] 失败驱动时，采集下限跟着「死得最多的底注」往下走
+                        cap_floor = cfg.boss_practice_min_ante
+                        if bp_buf.failure_driven:
+                            fl = bp_buf.failure_floor()
+                            if fl is not None:
+                                cap_floor = min(cap_floor, fl)
+                        cur_phase = np.argmax(batch.global_feats[:, :7], axis=1).astype(np.int8)
+                        antes_cur = np.rint(batch.global_feats[:, 8] * 8.0).astype(np.int32)
+                        entered_late = (
+                            (~done)
+                            & (env_practice_sid == 0)
+                            & (antes_cur >= cap_floor)
+                            & (cur_phase != prev_phase)
+                            & ((cur_phase == 1) | (cur_phase == 3))
+                        )
+                        if bool(entered_late.any()):
+                            for idx_i in np.flatnonzero(entered_late):
+                                i = int(idx_i)
+                                ph = int(cur_phase[i])
+                                g_i = batch.global_feats[i]
+                                # For tactical blind entry, only capture at opening turn.
+                                if ph == 1 and (g_i[20] > 0.0 or g_i[21] > 0.0):
+                                    continue
+                                is_boss = bool(g_i[13] > 0.5)
+                                cap_p = (
+                                    min(1.0, 2.0 * cfg.boss_practice_capture_prob)
+                                    if (ph == 1 and is_boss)
+                                    else cfg.boss_practice_capture_prob
+                                )
+                                if float(bp_rng.random()) >= cap_p:
+                                    continue
+                                v_est = float(
+                                    buf.v_mac[t, i].item() if ph == 3 else buf.v_tac[t, i].item()
+                                )
+                                bp_buf.add(
+                                    env.snapshot_env(i),
+                                    ante=int(antes_cur[i]),
+                                    is_boss=is_boss,
+                                    is_shop=(ph == 3),
+                                    p_init=value_to_win_prob(v_est, reward_mode=cfg.reward_mode),
+                                )
+                        prev_phase = cur_phase
+                    elif ladder_enabled:
+                        # 没开练习池时，阶梯采集自己维护阶段跳变
+                        prev_phase = cur_phase
+
+                # Bootstrap value at step T.
+                _, next_v_tac, next_v_mac, _, _, _, _ = model(
+                    torch.from_numpy(batch.global_feats).to(device),
+                    torch.from_numpy(batch.tok_valid).to(device),
+                    torch.from_numpy(batch.tok_kind).to(device),
+                    torch.from_numpy(batch.tok_center).to(device),
+                    torch.from_numpy(batch.tok_slot).to(device),
+                    torch.from_numpy(batch.tok_feats).to(device),
+                    torch.from_numpy(batch.play_previews).to(device),
+                    torch.from_numpy(batch.action_mask).to(device),
+                    torch.from_numpy(batch.priv_feats).to(device),
+                )
+                next_v_tac_cpu = next_v_tac.cpu()
+                next_v_mac_cpu = next_v_mac.cpu()
+                next_is_macro_cpu = torch.from_numpy(batch.is_macro.copy())
+
+            t_roll = time.perf_counter() - t_roll_start
+
+            advantages, returns = compute_two_timescale_gae(
+                buf.rewards,
+                buf.dones,
+                buf.is_macro,
+                buf.v_tac,
+                buf.v_mac,
+                next_v_tac_cpu,
+                next_v_mac_cpu,
+                next_is_macro_cpu,
+                gamma=cfg.gamma,
+                lam_tac=cfg.lam_tac,
+                lam_mac=cfg.lam_mac,
+            )
+
+            # [v2] future-readout 目标：12 步之后的 returns（horizon=12）
+            _H = 12
+            _fut_t = torch.zeros_like(returns)
+            _fut_m = torch.zeros(returns.shape, dtype=torch.bool)
+            if buf.t_steps > _H:
+                _fut_t[: buf.t_steps - _H] = returns[_H:]
+                _done_win = torch.zeros((buf.t_steps - _H, buf.n_envs), dtype=torch.bool)
+                for _k in range(_H):
+                    _done_win |= buf.dones[_k : _k + buf.t_steps - _H]
+                _fut_m[: buf.t_steps - _H] = ~_done_win
+            buf.fut_target.copy_(_fut_t)
+            buf.fut_mask.copy_(_fut_m)
+            # [v3 · 金钱规划] aux 头第 3 个输出：预测 **12 步之后的钱**（dollars/25，取自 obs 特征
+            # g[28]），用同一个窗口 mask。作用：逼 trunk 学会「花钱 → 未来钱变少 → 利息变少」的
+            # 动力学，critic 才能把钱的影子价格估对（实测每 $1/底注 ≈ +2.8~3.3pp）。
+            if _fut_m.any():
+                _money = buf.global_feats[:, :, 28]  # (T, N) = clamp(dollars/25, -1, 4)
+                _mon_t = torch.zeros_like(returns)
+                _mon_t[: buf.t_steps - _H] = _money[_H:]
+                buf.money_target.copy_(_mon_t)
+
+            t_upd_start = time.perf_counter()
+            # [v2.1] 辅助头给两个「结局」标签（一个 2 输出头，见 model.aux_head）：
+            #   0) 本局最终会不会赢（稀疏 3–12%，但就是价值目标本身）
+            #   1) **当前这个盲注**会不会通过（STS2 的 fight outcome，本地且密 —— 实测正例 ~91%，
+            #      真正有判别力的是「会不会在这里倒下」，正是 critic 要学的那条边界）
+            # 反向扫描：本局在这里结束 ⇒ 知道结局；当前盲注后面被通过 ⇒ 知道；否则掩码掉。
+            cur_out = torch.zeros(buf.n_envs, dtype=torch.float32)
+            out_known = torch.zeros(buf.n_envs, dtype=torch.bool)
+            cur_cleared = torch.zeros(buf.n_envs, dtype=torch.bool)
+            clear_known = torch.zeros(buf.n_envs, dtype=torch.bool)
+            for tt in range(buf.t_steps - 1, -1, -1):
+                d_t = buf.dones[tt]
+                # 跨过局末 → 从后面那局带来的状态一律作废
+                cur_out = torch.where(d_t, torch.zeros_like(cur_out), cur_out)
+                out_known = torch.where(d_t, torch.zeros_like(out_known), out_known)
+                cur_cleared = torch.where(d_t, torch.zeros_like(cur_cleared), cur_cleared)
+                clear_known = torch.where(d_t, torch.zeros_like(clear_known), clear_known)
+                # 标签 0：整局结局
+                cur_out = torch.where(d_t, buf.ep_outcome[tt], cur_out)
+                out_known = out_known | d_t
+                # 标签 1：当前盲注是否被通过
+                c_t = buf.blind_clear[tt]
+                cur_cleared = cur_cleared | c_t
+                clear_known = clear_known | c_t | buf.terminated[tt]
+                buf.aux_target[tt] = cur_out
+                buf.aux_mask[tt] = out_known
+                buf.blind_target[tt] = cur_cleared.float()
+                buf.blind_mask[tt] = clear_known
+            aux_cover = float(buf.aux_mask.float().mean())
+            aux_pos_rate = float(
+                buf.aux_target[buf.aux_mask].mean() if bool(buf.aux_mask.any()) else 0.0
+            )
+            blind_pos_rate = float(
+                buf.blind_target[buf.blind_mask].mean() if bool(buf.blind_mask.any()) else 0.0
+            )
+            stats = ppo_update(
+                model, opt_muon, opt_adam, ema, buf, advantages, returns, cfg, device
+            )
+            t_upd = time.perf_counter() - t_upd_start
+
+            global_step += steps_per_update
+            update_idx += 1
+            sps = steps_per_update / max(1e-6, t_roll + t_upd)
+
+            rec: dict[str, float] = {
+                "update": float(update_idx),
+                "step": float(global_step),
+                "sps": float(sps),
+                "t_roll": float(t_roll),
+                "t_upd": float(t_upd),
+                "ep_count": float(len(ep_wins)),
+                "train_win_rate": float(np.mean(ep_wins)) if ep_wins else 0.0,
+                "train_mean_ante": float(np.mean(ep_antes)) if ep_antes else 0.0,
+                "train_mean_rounds": float(np.mean(ep_rounds)) if ep_rounds else 0.0,
+                "lr_muon": float(opt_muon.param_groups[0]["lr"]),
+                "aux_cover": aux_cover,
+                "aux_pos_rate": aux_pos_rate,
+                "blind_pos_rate": blind_pos_rate,
+                # [v3] 三级回退阶梯：本轮用到 盲注/底注/整局 各几次
+                "ladder_blind": float(ladder_hits[0]),
+                "ladder_ante": float(ladder_hits[1]),
+                "ladder_run": float(ladder_hits[2]),
+                "reroll_practice": float(reroll_practice_hits),
+                **stats,
+            }
+            if bp_buf is not None:
+                rec["practice_count"] = float(len(practice_wins))
+                rec["practice_win_rate"] = float(np.mean(practice_wins)) if practice_wins else 0.0
+                rec.update(bp_buf.stats())
+                # [v2 · Phase 4a] 失败剖面 + 同种子重打
+                rec["loss_count"] = float(len(fail_antes))
+                rec["loss_mean_ante"] = float(np.mean(fail_antes)) if fail_antes else 0.0
+                rec["loss_mode_ante"] = (
+                    float(max(set(fail_antes), key=fail_antes.count)) if fail_antes else 0.0
+                )
+                rec["retry_count"] = float(len(retry_wins))
+                rec["retry_win_rate"] = float(np.mean(retry_wins)) if retry_wins else 0.0
+
+            if not stop_requested and cfg.eval_every > 0 and update_idx % cfg.eval_every == 0:
+                eval_stake = cfg.eval_stake if cfg.eval_stake is not None else cfg.stakes[0]
+                if cfg.eval_all_decks and len(cfg.back_keys) > 1:
+                    all_wins = 0
+                    all_total = 0
+                    all_antes: list[float] = []
+                    all_rounds: list[float] = []
+                    all_max_ante = 1
+                    for bk in cfg.back_keys:
+                        ev_b = evaluate_model(
+                            ema.module,
+                            split="DEV-500",
+                            limit=cfg.eval_seeds,
+                            back=bk,
+                            stake=eval_stake,
+                            batch_envs=min(cfg.eval_batch_envs, cfg.eval_seeds),
+                            num_threads=cfg.num_threads,
+                            max_free_moves=cfg.max_free_moves,
+                            zero_previews=cfg.zero_previews,
+                            device=device,
+                        )
+                        all_wins += ev_b.win_ci.wins
+                        all_total += ev_b.n_seeds
+                        all_antes.append(ev_b.mean_ante)
+                        all_rounds.append(ev_b.mean_rounds)
+                        all_max_ante = max(all_max_ante, ev_b.max_ante)
+                    eval_wr = all_wins / max(1, all_total)
+                    eval_ante = float(np.mean(all_antes))
+                    eval_rounds = float(np.mean(all_rounds))
+                    print(
+                        f"  [EVAL EMA DEV-500 {len(cfg.back_keys)}decks S{eval_stake} "
+                        f"n={all_total}] win={100 * eval_wr:.2f}% ({all_wins}/{all_total}) "
+                        f"mean_ante={eval_ante:.2f} max_ante={all_max_ante} "
+                        f"rounds={eval_rounds:.2f}",
+                        flush=True,
+                    )
+                else:
+                    ev = evaluate_model(
+                        ema.module,
+                        split="DEV-500",
+                        limit=cfg.eval_seeds,
+                        back=cfg.back_keys[0],
+                        stake=eval_stake,
+                        batch_envs=min(cfg.eval_batch_envs, cfg.eval_seeds),
+                        num_threads=cfg.num_threads,
+                        max_free_moves=cfg.max_free_moves,
+                        zero_previews=cfg.zero_previews,
+                        device=device,
+                    )
+                    eval_wr = ev.win_ci.rate
+                    eval_ante = ev.mean_ante
+                    eval_rounds = ev.mean_rounds
+                    print(
+                        f"  [EVAL EMA DEV-500 {cfg.back_keys[0]} S{eval_stake} n={ev.n_seeds}] "
+                        f"win={ev.win_ci.format_pct()} "
+                        f"mean_ante={ev.mean_ante:.2f} max_ante={ev.max_ante} "
+                        f"rounds={ev.mean_rounds:.2f}",
+                        flush=True,
+                    )
+
+                rec["eval_win_rate"] = eval_wr
+                rec["eval_mean_ante"] = eval_ante
+                rec["eval_mean_rounds"] = eval_rounds
+
+                improved = (eval_wr > best_win_rate) or (
+                    eval_wr == best_win_rate and eval_ante > best_eval_ante
+                )
+                if improved:
+                    best_win_rate = eval_wr
+                    best_eval_ante = eval_ante
+                    evals_since_improve = 0
+                    _save_ckpt(
+                        run_dir / "best.pt",
+                        model,
+                        ema,
+                        opt_muon,
+                        opt_adam,
+                        global_step,
+                        update_idx,
+                        best_win_rate,
+                        mcfg,
+                        extra=_ckpt_extra(best_eval_ante, evals_since_improve, lr_scale),
+                    )
+                else:
+                    evals_since_improve += 1
+                    if (
+                        cfg.lr_plateau_patience > 0
+                        and evals_since_improve >= cfg.lr_plateau_patience
+                        and lr_scale > cfg.lr_min_scale + 1e-9
+                    ):
+                        lr_scale = max(cfg.lr_min_scale, lr_scale * 0.5)
+                        evals_since_improve = 0
+                        for pg in opt_muon.param_groups:
+                            pg["lr"] = cfg.lr_muon * lr_scale
+                        for pg in opt_adam.param_groups:
+                            pg["lr"] = cfg.lr_adam * lr_scale
+                        print(
+                            f"  [LR PLATEAU] Halving LR -> scale={lr_scale:.3f} "
+                            f"(muon={cfg.lr_muon * lr_scale:.2e}, "
+                            f"adam={cfg.lr_adam * lr_scale:.2e})",
+                            flush=True,
+                        )
+
+            if cfg.save_every > 0 and update_idx % cfg.save_every == 0:
+                _save_ckpt(
+                    run_dir / "latest.pt",
+                    model,
+                    ema,
+                    opt_muon,
+                    opt_adam,
+                    global_step,
+                    update_idx,
+                    best_win_rate,
+                    mcfg,
+                    extra=_ckpt_extra(best_eval_ante, evals_since_improve, lr_scale),
+                )
+
+            if cfg.log_every > 0 and update_idx % cfg.log_every == 0:
+                bp_str = ""
+                if bp_buf is not None:
+                    bp_str = (
+                        f" | bp={int(rec['bp_size'])} "
+                        f"p_win={100 * rec['practice_win_rate']:.1f}%"
+                        f"(n={int(rec['practice_count'])}) "
+                        f"loss@{int(rec['loss_mode_ante'])}"
+                        f"({int(rec['loss_count'])})"
+                        f" retry={int(rec['retry_count'])}"
+                        f"({100 * rec['retry_win_rate']:.0f}%)"
+                    )
+                if any(cfg.retry_ladder):
+                    bp_str += (
+                        f" | 阶梯 盲注/底注/整局="
+                        f"{int(rec['ladder_blind'])}/{int(rec['ladder_ante'])}/{int(rec['ladder_run'])}"
+                    )
+                print(
+                    f"upd={update_idx:5d} step={global_step:10,d} sps={sps:6,.0f} "
+                    f"(roll={t_roll:.2f}s upd={t_upd:.2f}s) | "
+                    f"ante={rec['train_mean_ante']:.2f} rnd={rec['train_mean_rounds']:.2f} "
+                    f"win={100 * rec['train_win_rate']:.1f}% (n={int(rec['ep_count'])}) | "
+                    f"pg={stats['pg_loss']:+.4f} vf={stats['v_loss']:.3f} "
+                    f"kl={stats['approx_kl']:.4f} "
+                    f"ent=({stats['ent_tac']:.2f}/{stats['ent_mac']:.2f}){bp_str}",
+                    flush=True,
+                )
+                with metrics_path.open("a", encoding="utf-8") as fh:
+                    fh.write(_metrics_line(metrics_path, rec))
+            last_metrics = rec
+
+        _save_ckpt(
+            run_dir / "latest.pt",
+            model,
+            ema,
+            opt_muon,
+            opt_adam,
+            global_step,
+            update_idx,
+            best_win_rate,
+            mcfg,
+            extra=_ckpt_extra(best_eval_ante, evals_since_improve, lr_scale),
+        )
+    finally:
+        signal.signal(signal.SIGTERM, prev_sigterm)
+        signal.signal(signal.SIGINT, prev_sigint)
+
+    return last_metrics
+
+
+def _bak_path(path: Path) -> Path:
+    """`latest.pt` -> `latest.bak.pt`（上一个完好副本）。"""
+    return path.with_name(f"{path.stem}.bak{path.suffix}")
+
+
+def _ckpt_extra(best_eval_ante: float, evals_since_improve: int, lr_scale: float) -> dict[str, Any]:
+    """[断电可续补丁] 额外持久化：plateau/eval 状态 + RNG 状态。
+
+    没有这些，续训后无法复现、LR 会跳回满值、平局会被误判为 improved。
+    """
+    return {
+        "best_eval_ante": best_eval_ante,
+        "evals_since_improve": evals_since_improve,
+        "lr_scale": lr_scale,
+        "rng_torch": torch.get_rng_state(),
+        "rng_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+        "rng_numpy": np.random.get_state(),
+    }
+
+
+def _restore_rng(ckpt: dict[str, Any]) -> None:
+    """[断电可续补丁] 恢复 RNG 状态（失败只告警，不影响训练）。
+
+    注意 `map_location=device` 会把 RNG 的 ByteTensor 也搬到 CUDA，而
+    `set_rng_state` 只接受 CPU 张量，所以这里必须显式搬回 CPU。
+    """
+
+    def _cpu_byte(t: Any) -> Any:
+        if torch.is_tensor(t):
+            return t.detach().to("cpu", torch.uint8)
+        return t
+
+    try:
+        if ckpt.get("rng_torch") is not None:
+            torch.set_rng_state(_cpu_byte(ckpt["rng_torch"]))
+        rng_cuda = ckpt.get("rng_cuda")
+        if rng_cuda and torch.cuda.is_available():
+            torch.cuda.set_rng_state_all([_cpu_byte(s) for s in rng_cuda])
+        if ckpt.get("rng_numpy") is not None:
+            np.random.set_state(ckpt["rng_numpy"])
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resume] RNG 状态恢复失败（忽略）: {type(exc).__name__}: {exc}", flush=True)
+
+
+def _atomic_torch_save(payload: dict[str, Any], path: Path) -> None:
+    """[断电可续补丁] 原子写入：先写同目录 `.tmp` 并 fsync，再原子替换；旧文件转存 `.bak`。
+
+    断电只会留下一个 `.tmp`；正式文件要么是旧的完好版本，要么是新的完好版本，
+    永远不会被 `open("wb")` 截断成半截。
+    """
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as fh:
+        torch.save(payload, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if path.exists():
+        bak = _bak_path(path)
+        try:
+            if bak.exists():
+                bak.unlink()
+            os.replace(path, bak)
+        except OSError:
+            pass
+    os.replace(tmp, path)
+
+
+def _save_ckpt(
+    path: Path,
+    model: Any,
+    ema: ModelEMA,
+    opt_muon: torch.optim.Optimizer,
+    opt_adam: torch.optim.Optimizer,
+    global_step: int,
+    update_idx: int,
+    best_win_rate: float,
+    mcfg: ModelConfig,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    raw_model = _unwrap_model(model)
+    payload: dict[str, Any] = {
+        "model": raw_model.state_dict(),
+        "ema": ema.module.state_dict(),
+        "opt_muon": opt_muon.state_dict(),
+        "opt_adam": opt_adam.state_dict(),
+        "global_step": global_step,
+        "update_idx": update_idx,
+        "ema_updates": ema.num_updates,
+        "best_win_rate": best_win_rate,
+        "model_config": asdict(mcfg),
+    }
+    if extra:
+        payload.update(extra)
+    _atomic_torch_save(payload, path)
+
+
+def _load_ckpt_with_fallback(
+    path: Path, run_dir: Path, device: torch.device, mcfg: ModelConfig
+) -> tuple[dict[str, Any], Path]:
+    """[断电可续补丁] 依次尝试 path -> .bak -> best.pt -> best.bak.pt；全部失败才报错。"""
+    candidates: list[Path] = [
+        path,
+        _bak_path(path),
+        run_dir / "best.pt",
+        _bak_path(run_dir / "best.pt"),
+    ]
+    seen: set[Path] = set()
+    problems: list[str] = []
+    for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if not cand.exists():
+            continue
+        try:
+            ckpt = torch.load(cand, map_location=device, weights_only=False)
+        except Exception as exc:  # noqa: BLE001 半截文件 / 损坏
+            problems.append(f"{cand.name}: {type(exc).__name__}: {str(exc)[:100]}")
+            continue
+        if not isinstance(ckpt, dict) or "model" not in ckpt or "opt_muon" not in ckpt:
+            problems.append(f"{cand.name}: 缺少必需字段")
+            continue
+        saved_mcfg = ckpt.get("model_config") or {}
+        mismatch = {
+            k: (saved_mcfg.get(k), v)
+            for k, v in asdict(mcfg).items()
+            if saved_mcfg.get(k) not in (None, v)
+        }
+        if mismatch:
+            raise SystemExit(
+                f"[resume] 检查点 {cand} 的 model_config 与当前参数不一致: {mismatch}\n"
+                f"         请使用与检查点一致的 --d-model/--n-layers/--reward-mode 等参数。"
+            )
+        if problems:
+            print("[resume] 已跳过不可用的检查点: " + "; ".join(problems), flush=True)
+        if cand != path:
+            print(f"[resume] 主检查点不可用，回退到 {cand}", flush=True)
+        return ckpt, cand
+    raise SystemExit(
+        "[resume] 找不到可用的检查点。尝试过: "
+        + ", ".join(str(c) for c in candidates)
+        + ("\n         问题: " + " | ".join(problems) if problems else "")
+    )
+
+
+def _missing_trailing_newline(path: Path) -> bool:
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    with path.open("rb") as fh:
+        fh.seek(-1, os.SEEK_END)
+        return fh.read(1) != b"\n"
+
+
+def _metrics_line(path: Path, rec: dict[str, Any]) -> str:
+    """[断电可续补丁] 若文件尾部是半行（上次断电留下），先补一个换行。"""
+    prefix = "\n" if _missing_trailing_newline(path) else ""
+    return prefix + json.dumps(rec) + "\n"
+
+
+ALL_BACK_KEYS: tuple[str, ...] = (
+    "b_red",
+    "b_blue",
+    "b_yellow",
+    "b_green",
+    "b_black",
+    "b_magic",
+    "b_nebula",
+    "b_ghost",
+    "b_abandoned",
+    "b_checkered",
+    "b_zodiac",
+    "b_painted",
+    "b_anaglyph",
+    "b_plasma",
+    "b_erratic",
+)
+
+
+def _parse_backs(raw: str) -> tuple[str, ...]:
+    if raw.strip().lower() == "all":
+        return ALL_BACK_KEYS
+    return tuple(x.strip() for x in raw.split(",") if x.strip())
+
+
+def _parse_stakes(raw: str) -> tuple[int, ...]:
+    if raw.strip().lower() == "all":
+        return (1, 2, 3, 4, 5, 6, 7, 8)
+    return tuple(int(x.strip()) for x in raw.split(",") if x.strip())
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="Train Balatro Entity Transformer with SMDP PPO.")
+    p.add_argument("--num-envs", type=int, default=128)
+    p.add_argument("--num-threads", type=int, default=4)
+    p.add_argument("--rollout-steps", type=int, default=128)
+    p.add_argument("--backs", default="b_red", help="Comma-separated back keys or 'all'")
+    p.add_argument("--stakes", default="1", help="Comma-separated stakes 1..8 or 'all'")
+    p.add_argument("--total-steps", type=int, default=1_000_000)
+    p.add_argument("--minibatch-size", type=int, default=2048)
+    p.add_argument("--microbatch-size", type=int, default=512)
+    p.add_argument("--ppo-epochs", type=int, default=2)
+    p.add_argument("--d-model", type=int, default=256)
+    p.add_argument("--n-layers", type=int, default=6)
+    p.add_argument("--lr-muon", type=float, default=1.0e-3)
+    p.add_argument("--lr-adam", type=float, default=5.0e-4)
+    p.add_argument("--vf-coef", type=float, default=1.0)
+    p.add_argument("--aux-coef", type=float, default=0.25)  # [v2] outcome 辅助头损失系数
+    p.add_argument("--future-coef", type=float, default=0.05)  # [v2] future-readout 损失系数
+    p.add_argument("--ent-tac", type=float, default=0.003)
+    p.add_argument("--ent-mac", type=float, default=0.005)
+    p.add_argument("--ema-decay", type=float, default=0.995)
+    p.add_argument("--reward-mode",
+                   choices=("milestone", "milestone_ante", "win_only"), default="milestone")
+    # [v3] 重掷 Boss 可达性：练习恢复里按概率构造「高致死 Boss + Director's Cut + $10」
+    p.add_argument("--reroll-practice-prob", type=float, default=0.0)
+    p.add_argument("--reroll-practice-min-ante", type=int, default=4)
+    # [v3] 买券/买 Luchador 的探索奖励（前 N 步线性退火到 0）
+    p.add_argument("--voucher-explore-bonus", type=float, default=0.0)
+    p.add_argument("--voucher-explore-steps", type=int, default=50_000_000)
+    p.add_argument("--money-coef", type=float, default=0.0)  # [v3] 金钱规划 aux 头系数
+    p.add_argument("--zero-previews", action="store_true")
+    p.add_argument("--compile", action="store_true")
+    p.add_argument("--run-dir", default="runs/default")
+    p.add_argument("--eval-every", type=int, default=20)
+    p.add_argument("--eval-seeds", type=int, default=64)
+    p.add_argument("--eval-batch-envs", type=int, default=64)
+    p.add_argument("--eval-stake", type=int, default=None)
+    p.add_argument("--eval-all-decks", action="store_true")
+    p.add_argument("--save-every", type=int, default=20)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--resume", default=None)
+    p.add_argument("--boss-practice-prob", type=float, default=0.0)
+    p.add_argument("--boss-practice-min-ante", type=int, default=5)
+    p.add_argument("--boss-practice-capacity", type=int, default=4096)
+    p.add_argument("--boss-practice-warmup", type=int, default=128)
+    p.add_argument("--boss-practice-max-replays", type=int, default=12)
+    p.add_argument("--boss-practice-capture-prob", type=float, default=0.35)
+    p.add_argument("--boss-practice-failure-driven", action="store_true")
+    p.add_argument("--retry-same-seed-prob", type=float, default=0.0)
+    p.add_argument("--retry-same-seed-max", type=int, default=2)
+    p.add_argument("--retry-same-seed-resample", action="store_true")
+    # [v3] 三级回退阶梯：--retry-ladder 2,1,1 = (盲注开始重打2次, 底注开始重打1次, 整局重打1次)
+    p.add_argument("--retry-ladder", default="0,0,0",
+                   help="三级回退次数：盲注开始,底注开始(3盲注前),整局开始；全 0 = 关")
+    p.add_argument("--ladder-blind-snap-prob", type=float, default=0.35)
+    p.add_argument("--ladder-blind-min-ante", type=int, default=2)
+    p.add_argument("--lr-plateau-patience", type=int, default=0)
+    p.add_argument("--lr-min-scale", type=float, default=0.125)
+    args = p.parse_args()
+
+    cfg = TrainConfig(
+        num_envs=args.num_envs,
+        num_threads=args.num_threads,
+        rollout_steps=args.rollout_steps,
+        back_keys=_parse_backs(args.backs),
+        stakes=_parse_stakes(args.stakes),
+        total_steps=args.total_steps,
+        minibatch_size=args.minibatch_size,
+        microbatch_size=args.microbatch_size,
+        ppo_epochs=args.ppo_epochs,
+        d_model=args.d_model,
+        n_layers=args.n_layers,
+        lr_muon=args.lr_muon,
+        lr_adam=args.lr_adam,
+        vf_coef=args.vf_coef,
+        aux_coef=args.aux_coef,
+        future_coef=args.future_coef,
+        ent_coef_tac=args.ent_tac,
+        ent_coef_mac=args.ent_mac,
+        ema_decay=args.ema_decay,
+        reward_mode=args.reward_mode,
+        zero_previews=args.zero_previews,
+        compile=args.compile,
+        run_dir=args.run_dir,
+        eval_every=args.eval_every,
+        eval_seeds=args.eval_seeds,
+        eval_batch_envs=args.eval_batch_envs,
+        eval_stake=args.eval_stake,
+        eval_all_decks=args.eval_all_decks,
+        save_every=args.save_every,
+        seed=args.seed,
+        resume=args.resume,
+        boss_practice_prob=args.boss_practice_prob,
+        boss_practice_min_ante=args.boss_practice_min_ante,
+        boss_practice_capacity=args.boss_practice_capacity,
+        boss_practice_warmup=args.boss_practice_warmup,
+        boss_practice_max_replays=args.boss_practice_max_replays,
+        boss_practice_capture_prob=args.boss_practice_capture_prob,
+        boss_practice_failure_driven=args.boss_practice_failure_driven,
+        retry_same_seed_prob=args.retry_same_seed_prob,
+        retry_same_seed_max=args.retry_same_seed_max,
+        retry_same_seed_resample=args.retry_same_seed_resample,
+        retry_ladder=tuple(int(x) for x in str(args.retry_ladder).split(",")),
+        ladder_blind_snap_prob=args.ladder_blind_snap_prob,
+        ladder_blind_min_ante=args.ladder_blind_min_ante,
+        reroll_practice_prob=args.reroll_practice_prob,
+        reroll_practice_min_ante=args.reroll_practice_min_ante,
+        voucher_explore_bonus=args.voucher_explore_bonus,
+        voucher_explore_steps=args.voucher_explore_steps,
+        money_coef=args.money_coef,
+        lr_plateau_patience=args.lr_plateau_patience,
+        lr_min_scale=args.lr_min_scale,
+    )
+    train(cfg)
+
+
+if __name__ == "__main__":
+    main()
