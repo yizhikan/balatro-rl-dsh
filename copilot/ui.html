@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Balatro 助手</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px 16px 22px; background: #10131a; color: #e7e9ee;
+    font: 15px/1.45 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .top h1 { font-size: 17px; margin: 0; letter-spacing: 1px; }
+  .pill {
+    padding: 2px 10px; border-radius: 999px; font-size: 12px;
+    background: #1e2836; color: #8fd0ff; border: 1px solid #2c3d55;
+  }
+  .pill.ok { background: #10321f; color: #6ee7a0; border-color: #1d5c37; }
+  .pill.waiting { background: #1f2735; color: #9fb3cc; border-color: #2b3a4f; }
+  .pill.sync_failed { background: #3a1d12; color: #ffb08a; border-color: #6b3318; }
+  .pill.error { background: #3a1420; color: #ff8fa3; border-color: #6b1f2f; }
+  .msg { font-size: 12px; color: #8f9bb1; margin: 2px 0 12px; min-height: 17px; }
+
+  .advice { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .row {
+    display: grid; grid-template-columns: 30px 1fr 62px; align-items: center; gap: 8px;
+    background: #161b25; border: 1px solid #212a39; border-radius: 10px; padding: 10px 12px;
+  }
+  .row.first { border-color: #2f8f5b; background: #12251a; }
+  .rank { font-size: 13px; color: #7b879c; text-align: center; }
+  .row.first .rank { color: #6ee7a0; }
+  .label { font-size: 16px; font-weight: 600; }
+  .row.first .label { font-size: 19px; }
+  .pct { text-align: right; font-variant-numeric: tabular-nums; color: #9fb3cc; }
+  .bar { grid-column: 2 / 4; height: 4px; background: #222b3a; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #3f7fd1; }
+  .row.first .bar i { background: #3ecf7a; }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cell { background: #141922; border: 1px solid #1f2733; border-radius: 9px; padding: 8px 10px; }
+  .cell small { display: block; color: #7b879c; font-size: 11px; margin-bottom: 2px; }
+  .cell b { font-size: 15px; font-weight: 600; }
+  .cards { margin-top: 10px; }
+  .cards small { color: #7b879c; font-size: 11px; }
+  .cards p { margin: 2px 0 8px; font-size: 15px; letter-spacing: 1px; }
+  .foot { margin-top: 14px; font-size: 11px; color: #6b7688; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1>Balatro 助手</h1>
+    <span id="pill" class="pill">连接中…</span>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <div class="advice" id="advice"></div>
+
+  <div class="grid">
+    <div class="cell"><small>阶段</small><b id="stage">—</b></div>
+    <div class="cell"><small>底注 / 回合</small><b id="ante">—</b></div>
+    <div class="cell"><small>盲注</small><b id="blind">—</b></div>
+    <div class="cell"><small>本回合分数 / 目标</small><b id="chips">—</b></div>
+    <div class="cell"><small>手数 / 弃牌</small><b id="moves">—</b></div>
+    <div class="cell"><small>钱</small><b id="money">—</b></div>
+  </div>
+
+  <div class="cards">
+    <small>手牌</small><p id="hand">—</p>
+    <small>小丑</small><p id="jokers">—</p>
+    <small>消耗牌</small><p id="consumables">—</p>
+  </div>
+
+  <div class="foot" id="foot"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let lastStatus = "";
+
+function fmtNum(v) {
+  if (v === null || v === undefined) return "-";
+  const n = Number(v);
+  if (!isFinite(n)) return "-";
+  if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1) + "k";
+  return String(Math.round(n));
+}
+
+function render(s) {
+  const pill = $("pill");
+  const statusText = {
+    ok: "已同步", waiting: "等你操作", sync_failed: "同步失败",
+    error: "出错", connecting: "连接中",
+  }[s.status] || s.status || "?";
+  pill.textContent = statusText;
+  pill.className = "pill " + (s.status || "");
+  $("msg").textContent = s.message || "";
+
+  const adv = s.advice || [];
+  const box = $("advice");
+  box.innerHTML = "";
+  if (!adv.length) {
+    const d = document.createElement("div");
+    d.className = "row";
+    d.innerHTML = '<div class="rank">–</div><div class="label">等待建议…</div><div class="pct"></div>';
+    box.appendChild(d);
+  } else {
+    adv.forEach((a, i) => {
+      const row = document.createElement("div");
+      row.className = "row" + (i === 0 ? " first" : "");
+      const pct = Math.max(0, Math.min(100, (a.prob || 0) * 100));
+      row.innerHTML =
+        `<div class="rank">${i === 0 ? "★" : (i + 1)}</div>` +
+        `<div class="label">${escapeHtml(a.label || "")}</div>` +
+        `<div class="pct">${pct.toFixed(1)}%</div>` +
+        `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+      box.appendChild(row);
+    });
+  }
+
+  $("stage").textContent = s.state_zh || "—";
+  $("ante").textContent = (s.ante || "-") + " / " + (s.round_num || "-");
+  $("blind").textContent = (s.blind_name || "—") + (s.blind_score ? `（目标 ${fmtNum(s.blind_score)}）` : "");
+  $("chips").textContent = fmtNum(s.round_chips) + " / " + fmtNum(s.blind_score);
+  $("moves").textContent = (s.hands_left || 0) + " 手 / " + (s.discards_left || 0) + " 弃";
+  $("money").textContent = "$" + (s.money || 0);
+  $("hand").textContent = (s.hand || []).join("  ") || "—";
+  $("jokers").textContent = (s.jokers || []).join("  ") || "—";
+  $("consumables").textContent = (s.consumables || []).join("  ") || "—";
+
+  const step = s.model_step ? Number(s.model_step).toLocaleString() : "—";
+  $("foot").textContent =
+    `模型：${s.model || "—"}（${s.model_note || ""}，step ${step}） · ` +
+    `已跟随 ${s.steps || 0} 步 · 同步失败 ${s.sync_failures || 0} 次` +
+    (s.target_select ? " · 正在选目标" : "") +
+    (s.ts ? ` · 更新 ${new Date(s.ts * 1000).toLocaleTimeString()}` : "");
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/state", { cache: "no-store" });
+    if (r.ok) render(await r.json());
+  } catch (e) { /* 服务还没起来 */ }
+  setTimeout(poll, 400);
+}
+poll();
+</script>
+</body>
+</html>

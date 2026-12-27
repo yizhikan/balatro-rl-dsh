@@ -7,7 +7,7 @@
 > 📄 相关文档：`TRAINING_REPORT.md`（v1 S1–S6 成绩）·
 > `UPGRADE_PLAN.md`（对照 AlphaDefect 的升级逐项规范 + 进度）·
 > **`V2_TRAINING.md`（v2 重训手册：命令、参数、时间估算）** ·
-> `ASSISTANT_PLAN.md`（辅助/副驾驶设计，未实现）
+> `ASSISTANT_PLAN.md`（辅助/助手设计，未实现）
 
 ---
 

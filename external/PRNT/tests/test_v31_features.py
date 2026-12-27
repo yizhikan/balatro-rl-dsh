@@ -482,7 +482,7 @@ def test_counterfactual_bc_raises_the_injected_action() -> None:
 
 def test_aux_head_has_four_outputs() -> None:
     m = BalatroEntityNet(ModelConfig(d_model=64, n_layers=1, n_heads=4, d_ff=128, d_subset=32))
-    assert m.aux_head[-1].out_features == 4, "aux 头应有 4 个输出（赢/过盲注/未来钱/最终底注）"
+    assert m.aux_head[-1].out_features == 9, "aux 头应有 9 个输出（原4项+无尽5项）"
     g = torch.zeros(2, D_GLOBAL)
     tv = torch.zeros(2, 54, dtype=torch.bool)
     tk = torch.zeros(2, 54, dtype=torch.int64)
@@ -492,7 +492,7 @@ def test_aux_head_has_four_outputs() -> None:
     pr = torch.zeros(2, 637, 18)
     mk = torch.zeros(2, 1377, dtype=torch.bool)
     out = m(g, tv, tk, tc, ts, tf, pr, mk, None)
-    assert out[5].shape[-1] == 4
+    assert out[5].shape[-1] == 9
 
 
 def test_value_range_stays_fixed_and_margin_term_is_capped() -> None:

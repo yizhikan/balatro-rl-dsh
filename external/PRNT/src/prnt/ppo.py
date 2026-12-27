@@ -162,11 +162,30 @@ def build_muon_adamw_optimizers(
     for name, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        if name.startswith("blocks.") and p.ndim == 2 and "norm" not in name:
+        if (
+            name.startswith("blocks.")
+            and p.ndim == 2
+            and "norm" not in name
+            and "lora_" not in name
+            and "adapter_" not in name
+            and "ia3_" not in name
+            and "dora_" not in name
+            and "residual_gate" not in name
+            and "extra_" not in name
+            and "phase_film_" not in name
+        ):
             muon_params.append(p)
         else:
             adam_params.append(p)
-    opt_muon = Muon(muon_params, lr=lr_muon)
+    # Head-only fine-tuning can intentionally leave no Transformer matrices in
+    # the Muon group.  SGD with an empty parameter list preserves the same
+    # optimizer interface while never changing weights.
+    opt_muon = (
+        Muon(muon_params, lr=lr_muon)
+        if muon_params
+        else torch.optim.SGD([torch.zeros(1, requires_grad=False)], lr=lr_muon)
+    )
+    adam_params = adam_params or [torch.zeros(1, requires_grad=False)]
     opt_adam = torch.optim.AdamW(
         adam_params, lr=lr_adam, betas=(0.9, 0.999), eps=1e-8, weight_decay=0.0
     )

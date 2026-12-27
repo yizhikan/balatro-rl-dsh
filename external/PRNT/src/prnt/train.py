@@ -33,6 +33,7 @@ from prnt.env import (
     D_PREVIEW,
     D_PRIV,
     D_TOKEN,
+    HAND_WINDOW,
     MAX_TOKENS,
     NUM_SUBSETS,
     FastBalatroVecEnv,
@@ -85,10 +86,147 @@ class TrainConfig:
     # [v3.3] future-readout 的视界（步数）。12 = v1–v3.2 原值；加大 = 让「每动作价值读数」
     # 看得更远（越接近 Q(s,a)，但标签噪声也越大）。同时影响 aux 头的「12 步后钱」目标。
     future_h: int = 12
+    successor_future_dim: int = 0
+    successor_future_coef: float = 0.0
+    public_world_model_dim: int = 0
+    public_world_model_coef: float = 0.0
+    # Conditional receding-horizon planner over a trained/frozen public world
+    # model.  dim=0 preserves the parent state_dict and function.
+    q_guided_replanning_dim: int = 0
+    q_guided_replanning_horizon: int = 3
+    q_guided_replanning_top_k: int = 16
+    q_guided_replanning_temperature: float = 1.0
+    q_guided_replanning_gamma: float = 0.8
+    inverse_dynamics_dim: int = 0
+    inverse_dynamics_coef: float = 0.0
+    logged_q_lambda_dim: int = 0
+    logged_q_lambda_coef: float = 0.0
+    logged_q_lambda_trace: float = 0.95
+    logged_q_lambda_ratio_clip: float = 1.0
+    logged_q_lambda_target_clip: float = 10.0
+    logged_q_lambda_target_ema: float = 0.9
+    # RUDDER-style return contribution credit over completed rollout segments.
+    rudder_credit_dim: int = 0
+    rudder_credit_coef: float = 0.0
+    rudder_credit_target_clip: float = 20.0
+    rudder_credit_alpha_reg: float = 0.1
+    episodic_success_memory: bool = False
+    episodic_memory_top_k: int = 8
+    episodic_memory_capacity: int = 2048
+    temporal_cpc_dim: int = 0
+    temporal_cpc_horizon: int = 12
+    temporal_cpc_coef: float = 0.0
+    temporal_cpc_temperature: float = 0.07
+    # Action-conditioned return quantiles and lower-quartile CVaR residual.
+    quantile_risk_dim: int = 0
+    quantile_risk_coef: float = 0.0
+    # Hindsight goal-conditioned public state/action advantage over Ante 8/9/10.
+    hindsight_goal_dim: int = 0
+    hindsight_goal_coef: float = 0.0
+    # Masked discrete diffusion refiner over top-K play masks.
+    diffusion_refiner_dim: int = 0
+    diffusion_refiner_top_k: int = 32
+    diffusion_refiner_steps: int = 2
+    diffusion_refiner_coef: float = 0.0
+    node_action_trees: int = 0
+    node_action_depth: int = 4
     # [v3.3] 结构开关：子集 mean+max 池化（详见 model.ModelConfig.pool_max）。
     pool_max: bool = False
+    # Zero-init gated, LayerNorm-scaled subset (max - mean) residual.
+    gated_set_statistics: bool = False
     # [v3.3] 结构开关：子集内小注意力（详见 model.ModelConfig.sub_attn）。
     sub_attn: bool = False
+    sub_attn_learned_qkv: bool = False
+    sub_attn_slot_gates: bool = False
+    sub_attn_post_fusion: bool = False
+    sub_attn_dual_injection: bool = False
+    sub_attn_learnable_temp: bool = False
+    # Local-only LoRA structural research on attention qkv/proj.
+    lora_rank: int = 0
+    lora_alpha: float = 0.0
+    lora_targets: str = "qkv+proj"
+    adapter_dim: int = 0
+    adapter_targets: str = "attn+mlp"
+    ia3_enabled: bool = False
+    dora_rank: int = 0
+    dora_alpha: float = 0.0
+    dora_targets: str = "qkv+proj"
+    gated_residual: bool = False
+    gated_residual_targets: str = "attn+mlp"
+    extra_zero_block: bool = False
+    phase_residual_gating: bool = False
+    history_adapter_dim: int = 0
+    candidate_attn_queries: int = 0
+    top_candidate_attn_k: int = 0
+    pairwise_difference_dim: int = 0
+    pairwise_difference_top_k: int = 16
+    shared_candidate_projection_dim: int = 0
+    counterfactual_compare_dim: int = 0
+    counterfactual_future: bool = False
+    candidate_isab_dim: int = 0
+    candidate_isab_inducing: int = 8
+    slot_attention_slots: int = 0
+    slot_attention_iterations: int = 2
+    play_recurrent_refine_dim: int = 0
+    phase_mlp_expert_dim: int = 0
+    phase_film_routes: int = 0
+    phase_film_trunk_dim: int = 0
+    mixture_of_depths: bool = False
+    mod_capacity: float = 0.25
+    mod_max_skips: int = 1
+    phase_logit_residual_dim: int = 0
+    phase_head_lora_rank: int = 0
+    phase_head_lora_alpha: float = 0.0
+    phase_critic_residual_dim: int = 0
+    card_subset_value_dim: int = 0
+    extra_parallel_attn_heads: int = 0
+    attention_head_gate: bool = False
+    hierarchical_family_gate: bool = False
+    availability_family_router: bool = False
+    family_evidence_router: bool = False
+    family_entity_attn: bool = False
+    card_role_head_dim: int = 0
+    card_role_future_dim: int = 0
+    play_card_joker_graph_dim: int = 0
+    pointer_subset_dim: int = 0
+    subset_pair_interaction_dim: int = 0
+    subset_hypergraph_dim: int = 0
+    play_preview_film_dim: int = 0
+    preview_threshold_utility_dim: int = 0
+    public_risk_dueling_dim: int = 0
+    preview_moe_dim: int = 0
+    causal_subset_energy_dim: int = 0
+    autoregressive_subset_dim: int = 0
+    autoregressive_subset_coef: float = 0.0
+    tt_subset_bond: int = 0
+    loo_counterfactual_dim: int = 0
+    hyperbolic_geometry_dim: int = 0
+    task_hypernetwork_dim: int = 0
+    subset_cardinality_calibration: bool = False
+    entity_pair_bias: bool = False
+    public_win_family_slope: bool = False
+    shared_ac_adapter_dim: int = 0
+    hand_summary_dim: int = 0
+    hand_summary_film: bool = False
+    cross_layer_highway_dim: int = 0
+    cross_layer_memory_dim: int = 0
+    temporal_memory_dim: int = 0
+    selective_ssm_memory_dim: int = 0
+    local_trajectory_dim: int = 0
+    local_trajectory_window: int = 8
+    local_trajectory_heads: int = 4
+    local_trajectory_layers: int = 2
+    masked_entity_reconstruction_dim: int = 0
+    masked_entity_reconstruction_heads: int = 4
+    masked_entity_reconstruction_ratio: float = 0.15
+    masked_entity_reconstruction_coef: float = 0.0
+    associative_delta_memory_dim: int = 0
+    option_critic_options: int = 0
+    option_critic_coef: float = 0.0
+    trunk_soft_moe_dim: int = 0
+    swiglu_residual_dim: int = 0
+    hyper_connection_streams: int = 0
+    raw_entity_pma_skip_dim: int = 0
     # ── [v3.3 · 老师在线蒸馏 Kickstarting] ────────────────────────────────────
     # 冻结的旧模型（v3.2，金注 25.0%）当 teacher，在同一状态上对学生做
     # KL(teacher‖student)（masked 动作分布）。空 = 不开。
@@ -126,6 +264,9 @@ class TrainConfig:
     compile: bool = False
     # [v3 · 吞吐] 采样与更新异步重叠：后台线程收下一批 rollout，主线程同时做 PPO 更新
     async_rollout: bool = False
+    # Optional comma-separated parameter-name prefixes to keep trainable.
+    # Empty preserves the normal full-model update.
+    trainable_prefixes: str = ""
 
     # Saved-state late-ante boss practice (an ablation; off by default) & plateau LR halving
     boss_practice_prob: float = 0.0
@@ -178,6 +319,21 @@ class TrainConfig:
     cf_bc_coef: float = 0.0
     # 长视野辅助头：预测本局最终底注/8（aux 头第 4 个输出）
     ante_aux_coef: float = 0.0
+    # 无尽辅助价值：真通关后继续打到上限，监督生存/底注/轮数/余量
+    endless_train: bool = False
+    post_win_ante_cap: int = 10
+    endless_aux_coef: float = 0.0
+    post_win_reward_coef: float = 0.0
+    # [v4 fix] HL-Gauss 值域显式覆盖（None = 按 reward_mode/endless 自动算）。
+    # endless 会把回报推到 ≈10.5，默认上限 9.0 会把目标 clamp 掉 ⇒ 从零训练时用自动值；
+    # 已有 checkpoint 的续训必须与它的 model_config 一致，别中途改。
+    value_min: float | None = None
+    value_max: float | None = None
+    # [v4 fix · warm start] HL-Gauss 的 bin 个数（None = 默认 64）。
+    # 从老 ckpt 暖启动又要放宽值域时，把 bin 数按「bin 宽不变」重算
+    # （[-0.5, 9.0] 64 bin ⇒ bin 宽 0.1484；放到 [-0.5, 11.5] 要 81 bin，宽 0.1481），
+    # 于是老的前 64 个 bin 语义 1:1 不变，只需在值头尾部补 17 行近零概率的新 bin。
+    value_bins: int | None = None
     # Boss 课程：练习恢复时把 Boss 换成别的 Boss 的概率（同状态换 Boss 反事实）
     boss_swap_prob: float = 0.0
     # PLR² 打分：softmax 温度 + 陈旧度权重（温度 0 = 均匀采样）
@@ -205,12 +361,238 @@ def _unwrap_model(model: Any) -> BalatroEntityNet:
     return getattr(model, "_orig_mod", model)
 
 
+def _reset_temporal_memory_on_done(
+    memory_after_step: torch.Tensor,
+    done: np.ndarray | torch.Tensor,
+) -> torch.Tensor:
+    """Carry active environments and zero memory rows that reached a reset."""
+    done_t = torch.as_tensor(done, device=memory_after_step.device, dtype=torch.bool)
+    if done_t.ndim != 1 or done_t.shape[0] != memory_after_step.shape[0]:
+        raise ValueError("done must be one-dimensional and match temporal memory")
+    return torch.where(
+        done_t[:, None],
+        torch.zeros_like(memory_after_step),
+        memory_after_step,
+    )
+
+
+def _reset_associative_memory_on_done(
+    memory_after_step: torch.Tensor,
+    done: np.ndarray | torch.Tensor,
+) -> torch.Tensor:
+    """Carry active matrix memories and zero environments that reset."""
+    if memory_after_step.ndim != 3:
+        raise ValueError(
+            "associative memory must have shape (batch, value, key)"
+        )
+    done_t = torch.as_tensor(
+        done, device=memory_after_step.device, dtype=torch.bool
+    )
+    if done_t.ndim != 1 or done_t.shape[0] != memory_after_step.shape[0]:
+        raise ValueError("done must be one-dimensional and match associative memory")
+    return torch.where(
+        done_t[:, None, None],
+        torch.zeros_like(memory_after_step),
+        memory_after_step,
+    )
+
+
+EPISODIC_SUCCESS_KEY_DIM = 64
+
+
+class EpisodicSuccessBank:
+    """Bounded FIFO bank of completed winning-episode play decisions.
+
+    Entries are written only after an episode is known to be a real Ante-8
+    victory.  Retrieval is allowed only in later rollout updates, so no future
+    observation from the current episode can leak into behavior on that
+    episode.  The ring order is irrelevant to cosine top-K retrieval.
+    """
+
+    def __init__(self, capacity: int, key_dim: int = EPISODIC_SUCCESS_KEY_DIM) -> None:
+        if capacity < 1:
+            raise ValueError("episodic bank capacity must be positive")
+        if key_dim < 1:
+            raise ValueError("episodic bank key_dim must be positive")
+        self.capacity = int(capacity)
+        self.key_dim = int(key_dim)
+        self.keys = torch.zeros((self.capacity, self.key_dim), dtype=torch.float32)
+        self.actions = torch.zeros((self.capacity,), dtype=torch.int16)
+        self.values = torch.zeros((self.capacity,), dtype=torch.float32)
+        self.size = 0
+        self.cursor = 0
+        self.write_count = 0
+
+    def append(
+        self,
+        keys: torch.Tensor,
+        actions: torch.Tensor,
+        values: torch.Tensor,
+    ) -> int:
+        keys_t = torch.nan_to_num(
+            torch.as_tensor(keys, dtype=torch.float32).detach().cpu(),
+            nan=0.0,
+            posinf=0.0,
+            neginf=0.0,
+        ).reshape(-1, self.key_dim)
+        actions_t = torch.as_tensor(actions, dtype=torch.long).detach().cpu().reshape(-1)
+        values_t = torch.nan_to_num(
+            torch.as_tensor(values, dtype=torch.float32).detach().cpu(),
+            nan=0.0,
+            posinf=0.0,
+            neginf=0.0,
+        ).reshape(-1)
+        if not (keys_t.shape[0] == actions_t.shape[0] == values_t.shape[0]):
+            raise ValueError("episodic bank append tensors have different lengths")
+        count = int(actions_t.shape[0])
+        if count == 0:
+            return 0
+        if count > self.capacity:
+            keep = self.capacity
+            keys_t = keys_t[-keep:]
+            actions_t = actions_t[-keep:]
+            values_t = values_t[-keep:]
+            count = keep
+        slots = (self.cursor + torch.arange(count, dtype=torch.long)) % self.capacity
+        self.keys[slots] = keys_t
+        self.actions[slots] = actions_t.clamp(0, 636).to(torch.int16)
+        self.values[slots] = values_t
+        self.cursor = (self.cursor + count) % self.capacity
+        self.size = min(self.capacity, self.size + count)
+        self.write_count += count
+        return count
+
+    def snapshot(self, device: torch.device) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        if self.size == 0:
+            return (
+                torch.empty((0, self.key_dim), dtype=torch.float32, device=device),
+                torch.empty((0,), dtype=torch.int16, device=device),
+                torch.empty((0,), dtype=torch.float32, device=device),
+            )
+        return (
+            self.keys[: self.size].to(device),
+            self.actions[: self.size].to(device),
+            self.values[: self.size].to(device),
+        )
+
+    def payload(self) -> dict[str, Any]:
+        return {
+            "capacity": self.capacity,
+            "key_dim": self.key_dim,
+            "size": self.size,
+            "cursor": self.cursor,
+            "write_count": self.write_count,
+            "keys": self.keys.clone(),
+            "actions": self.actions.clone(),
+            "values": self.values.clone(),
+        }
+
+    def load_payload(self, payload: dict[str, Any] | None) -> None:
+        if not payload:
+            return
+        keys = torch.as_tensor(payload["keys"], dtype=torch.float32).cpu()
+        actions = torch.as_tensor(payload["actions"], dtype=torch.int16).cpu()
+        values = torch.as_tensor(payload["values"], dtype=torch.float32).cpu()
+        if keys.shape != self.keys.shape or actions.shape != self.actions.shape or values.shape != self.values.shape:
+            raise ValueError("episodic bank checkpoint shape does not match configuration")
+        self.keys.copy_(keys)
+        self.actions.copy_(actions)
+        self.values.copy_(values)
+        self.size = int(payload.get("size", 0))
+        self.cursor = int(payload.get("cursor", 0))
+        self.write_count = int(payload.get("write_count", self.size))
+        if not (0 <= self.size <= self.capacity and 0 <= self.cursor < self.capacity):
+            raise ValueError("episodic bank checkpoint cursor/size invalid")
+
+
+def append_won_episodes_to_bank(buf: RolloutBuffer, bank: EpisodicSuccessBank) -> int:
+    """Append only play actions from episodes whose real-win labels are complete."""
+    if buf.episodic_key.shape[-1] != bank.key_dim:
+        raise ValueError("rollout buffer has no episodic keys")
+    mask = (
+        buf.ep_won_step
+        & (buf.actions >= 0)
+        & (buf.actions < NUM_SUBSETS)
+    )
+    if not bool(mask.any()):
+        return 0
+    t_idx, n_idx = torch.nonzero(mask, as_tuple=True)
+    keys = buf.episodic_key[t_idx, n_idx]
+    actions = buf.actions[t_idx, n_idx]
+    values = torch.ones((actions.shape[0],), dtype=torch.float32)
+    return bank.append(keys, actions, values)
+
+
+def episodic_bank_extra(bank: EpisodicSuccessBank | None) -> dict[str, Any]:
+    return {} if bank is None else {"episodic_success_bank": bank.payload()}
+
+
 class RolloutBuffer:
     """Host-pinned rollout storage for `(T, N)` trajectories."""
 
-    def __init__(self, t_steps: int, n_envs: int, *, pin_memory: bool = False) -> None:
+    def __init__(
+        self,
+        t_steps: int,
+        n_envs: int,
+        *,
+        pin_memory: bool = False,
+        temporal_memory_dim: int = 0,
+        selective_ssm_memory_dim: int = 0,
+        associative_delta_memory_dim: int = 0,
+        temporal_cpc_latent_dim: int = 0,
+        local_trajectory_latent_dim: int = 0,
+        episodic_memory_dim: int = 0,
+        episodic_memory_top_k: int = 0,
+        logged_q_lambda_dim: int = 0,
+    ) -> None:
         self.t_steps = t_steps
         self.n_envs = n_envs
+        self.temporal_memory_dim = int(temporal_memory_dim)
+        if self.temporal_memory_dim < 0:
+            raise ValueError("temporal_memory_dim must be non-negative")
+        self.selective_ssm_memory_dim = int(selective_ssm_memory_dim)
+        if self.selective_ssm_memory_dim < 0:
+            raise ValueError("selective_ssm_memory_dim must be non-negative")
+        if self.temporal_memory_dim > 0 and self.selective_ssm_memory_dim > 0:
+            raise ValueError(
+                "temporal_memory_dim and selective_ssm_memory_dim are mutually exclusive"
+            )
+        self.associative_delta_memory_dim = int(
+            associative_delta_memory_dim
+        )
+        if self.associative_delta_memory_dim < 0:
+            raise ValueError(
+                "associative_delta_memory_dim must be non-negative"
+            )
+        if self.associative_delta_memory_dim > 0 and (
+            self.temporal_memory_dim > 0
+            or self.selective_ssm_memory_dim > 0
+        ):
+            raise ValueError(
+                "associative_delta_memory_dim is mutually exclusive with "
+                "temporal_memory_dim and selective_ssm_memory_dim"
+            )
+        self.temporal_cpc_latent_dim = int(temporal_cpc_latent_dim)
+        if self.temporal_cpc_latent_dim < 0:
+            raise ValueError("temporal_cpc_latent_dim must be non-negative")
+        self.local_trajectory_latent_dim = int(local_trajectory_latent_dim)
+        if self.local_trajectory_latent_dim < 0:
+            raise ValueError(
+                "local_trajectory_latent_dim must be non-negative"
+            )
+        self.episodic_memory_dim = int(episodic_memory_dim)
+        self.episodic_memory_top_k = int(episodic_memory_top_k)
+        if self.episodic_memory_dim < 0:
+            raise ValueError("episodic_memory_dim must be non-negative")
+        if self.episodic_memory_top_k < 0:
+            raise ValueError("episodic_memory_top_k must be non-negative")
+        if (self.episodic_memory_dim > 0) != (self.episodic_memory_top_k > 0):
+            raise ValueError(
+                "episodic_memory_dim and episodic_memory_top_k must be both zero or positive"
+            )
+        self.logged_q_lambda_dim = int(logged_q_lambda_dim)
+        if self.logged_q_lambda_dim < 0:
+            raise ValueError("logged_q_lambda_dim must be non-negative")
         kw = {"pin_memory": pin_memory}
 
         self.global_feats = torch.zeros((t_steps, n_envs, D_GLOBAL), dtype=torch.float32, **kw)
@@ -228,6 +610,76 @@ class RolloutBuffer:
         )
         self.action_mask = torch.zeros((t_steps, n_envs, ACTION_DIM), dtype=torch.bool, **kw)
         self.is_macro = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # Pre-step temporal memory consumed by the actor for each decision.
+        # The model deterministically advances this state in the same
+        # microbatch, so PPO minibatching never replays a whole episode.
+        self.temporal_memory = torch.zeros(
+            (t_steps, n_envs, self.temporal_memory_dim), dtype=torch.float32, **kw
+        )
+        self.selective_ssm_memory = torch.zeros(
+            (t_steps, n_envs, self.selective_ssm_memory_dim),
+            dtype=torch.float32,
+            **kw,
+        )
+        self.associative_delta_memory = torch.zeros(
+            (
+                t_steps,
+                n_envs,
+                self.associative_delta_memory_dim,
+                2 * self.associative_delta_memory_dim,
+            ),
+            dtype=torch.float32,
+            **kw,
+        )
+        self.temporal_cpc_latent = torch.zeros(
+            (t_steps, n_envs, self.temporal_cpc_latent_dim),
+            dtype=torch.float32,
+            **kw,
+        )
+        self.local_trajectory_latent = torch.zeros(
+            (t_steps, n_envs, self.local_trajectory_latent_dim),
+            dtype=torch.float32,
+            **kw,
+        )
+        # Behavior option carried within an episode.  Selection is stochastic
+        # during rollout; PPO replays the same selected option with force_id so
+        # the action importance ratio is evaluated under the same policy.
+        self.option_id = torch.zeros((t_steps, n_envs), dtype=torch.int64, **kw)
+        self.option_eligible = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        self.option_selected = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        self.option_terminated = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        self.option_router_log_probs = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
+        self.episodic_key = torch.zeros(
+            (t_steps, n_envs, self.episodic_memory_dim),
+            dtype=torch.float32,
+            **kw,
+        )
+        self.episodic_action_ids = torch.zeros(
+            (t_steps, n_envs, self.episodic_memory_top_k),
+            dtype=torch.int16,
+            **kw,
+        )
+        self.episodic_weights = torch.zeros(
+            (t_steps, n_envs, self.episodic_memory_top_k),
+            dtype=torch.float32,
+            **kw,
+        )
+        self.episodic_values = torch.zeros(
+            (t_steps, n_envs, self.episodic_memory_top_k),
+            dtype=torch.float32,
+            **kw,
+        )
+        self.episodic_max_sim = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
 
         self.actions = torch.zeros((t_steps, n_envs), dtype=torch.int64, **kw)
         # [v3 · 模仿学习] 专家（攻略）给的「该买哪个」动作 id，-1 = 这一步没有专家标签
@@ -250,6 +702,44 @@ class RolloutBuffer:
         # [v2] future-readout 目标：12 步后的 returns + 有效掩码
         self.fut_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
         self.fut_mask = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        self.successor_target = torch.zeros(
+            (t_steps, n_envs, 8), dtype=torch.float32, **kw
+        )
+        self.successor_mask = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        # One-step public transition targets for the play-only world model.
+        # ``world_model_valid`` is filled online during collection and excludes
+        # terminal steps and non-done practice-snapshot rewrites.
+        self.world_model_target = torch.zeros(
+            (t_steps, n_envs, 12), dtype=torch.float32, **kw
+        )
+        self.world_model_mask = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        self.world_model_valid = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        # Completed rollout-local segments used by the RUDDER contribution
+        # adapter.  These host columns hold no observations or private state.
+        self.rudder_return_target = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
+        self.rudder_return_mask = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
+        self.rudder_centered_contribution = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
+        # Behavior snapshot values for clipped logged-action Q(lambda).  The
+        # target Q/V columns are produced by the model's Polyak target copies;
+        # they are detached before PPO target construction.
+        self.logged_q_lambda_target_value = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
+        self.logged_q_lambda_target_v = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
         # [v3 · 金钱规划] 12 步后的钱（dollars/25），给 aux 头第 3 个输出用（复用 fut_mask）
         self.money_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
         # [v3.1 · 自模仿 SIL] 这一步属于「最终赢了的那一局」吗（用于回放自己的成功）
@@ -257,10 +747,89 @@ class RolloutBuffer:
         # [v3.1 · 长视野辅助头] 本局最终底注/8（广播到该局每一步）+ 有效掩码
         self.ante_target = torch.zeros((t_steps, n_envs), dtype=torch.float32, **kw)
         self.ante_mask = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # [v4·无尽价值] 0=清Ante9, 1=清Ante10, 2=额外底注/2,
+        # 3=胜后轮数/6, 4=胜后最大分数比/2
+        self.endless_target = torch.zeros((t_steps, n_envs, 5), dtype=torch.float32, **kw)
+        self.endless_mask = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+        # Completed *real* episode final ante, broadcast to every step in it.
+        # Practice/reroll snapshots remain masked during rollout collection.
+        self.hindsight_final_ante = torch.zeros(
+            (t_steps, n_envs), dtype=torch.float32, **kw
+        )
+        self.hindsight_mask = torch.zeros(
+            (t_steps, n_envs), dtype=torch.bool, **kw
+        )
         # [v3.1 · 第 9 次修订] 这一步的动作是「强制探索」注入的吗（反事实 BC 用）
         self.forced = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
         # [v3.3 · 老师蒸馏 DAgger] 这一步的动作是**老师**代选的（该 env 由老师驱动）
         self.teacher_env = torch.zeros((t_steps, n_envs), dtype=torch.bool, **kw)
+
+
+def build_local_trajectory_windows(
+    buf: Any,
+    indices: torch.Tensor,
+    *,
+    history_len: int,
+    device: torch.device,
+) -> dict[str, torch.Tensor]:
+    """Gather detached public history windows for arbitrary PPO samples.
+
+    ``indices`` are time-major flat indices into ``RolloutBuffer``.  A prior
+    token is valid only when every transition between it and the current
+    decision is a real non-terminal action transition.  ``world_model_valid``
+    also marks reroll-practice snapshot rewrites as boundaries, preventing
+    unrelated restored states from leaking into the local trajectory.
+    """
+    if history_len <= 0:
+        raise ValueError("local trajectory history_len must be positive")
+    if buf.local_trajectory_latent_dim <= 0:
+        raise ValueError("rollout buffer has no local trajectory latents")
+    idx = indices.to(device="cpu", dtype=torch.long).reshape(-1)
+    n_envs = int(buf.n_envs)
+    t_idx = torch.div(idx, n_envs, rounding_mode="floor")
+    n_idx = idx.remainder(n_envs)
+    b = int(idx.numel())
+    d_model = int(buf.local_trajectory_latent_dim)
+
+    prev_cls = torch.zeros(
+        (b, history_len, d_model), dtype=torch.float32
+    )
+    prev_actions = torch.zeros((b, history_len), dtype=torch.long)
+    prev_rewards = torch.zeros((b, history_len), dtype=torch.float32)
+    prev_phases = torch.zeros((b, history_len), dtype=torch.long)
+    prev_valid = torch.zeros((b, history_len), dtype=torch.bool)
+
+    for pos in range(history_len):
+        step_back = history_len - pos
+        src_t = t_idx - step_back
+        safe_t = src_t.clamp_min(0)
+        valid = src_t >= 0
+        for gap in range(step_back):
+            boundary_t = (t_idx - (gap + 1)).clamp_min(0)
+            valid = valid & buf.world_model_valid[boundary_t, n_idx]
+        valid = valid & (src_t < int(buf.t_steps))
+
+        prev_cls[:, pos] = buf.local_trajectory_latent[safe_t, n_idx]
+        prev_actions[:, pos] = torch.where(
+            valid, buf.actions[safe_t, n_idx], torch.zeros_like(prev_actions[:, pos])
+        )
+        prev_rewards[:, pos] = torch.where(
+            valid, buf.rewards[safe_t, n_idx], torch.zeros_like(prev_rewards[:, pos])
+        )
+        phase_onehot = buf.global_feats[safe_t, n_idx, :7]
+        phase_route = BalatroEntityNet._phase_action_route(phase_onehot)
+        prev_phases[:, pos] = torch.where(
+            valid, phase_route, torch.full_like(phase_route, -1)
+        )
+        prev_valid[:, pos] = valid
+
+    return {
+        "local_trajectory_prev_cls": prev_cls.to(device, non_blocking=True),
+        "local_trajectory_prev_actions": prev_actions.to(device, non_blocking=True),
+        "local_trajectory_prev_rewards": prev_rewards.to(device, non_blocking=True),
+        "local_trajectory_prev_phases": prev_phases.to(device, non_blocking=True),
+        "local_trajectory_prev_valid": prev_valid.to(device, non_blocking=True),
+    }
 
 
 def _fix_optimizer_state_shapes(opt: torch.optim.Optimizer) -> int:
@@ -709,6 +1278,563 @@ def _load_teacher_net(
     return tnet, n_global
 
 
+SUCCESSOR_FEATURE_NAMES: tuple[str, ...] = (
+    "future_return_div10",
+    "window_reward_sum_div5",
+    "future_dollars_div25",
+    "future_ante_div8",
+    "future_blind_progress",
+    "future_remaining_chips_log",
+    "future_hands_left",
+    "future_discards_left",
+)
+
+
+def build_successor_targets(
+    returns: torch.Tensor,
+    rewards: torch.Tensor,
+    global_feats: torch.Tensor,
+    dones: torch.Tensor,
+    horizon: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Build K=8 public horizon targets aligned with future-readout masks."""
+    if horizon < 1:
+        raise ValueError("successor horizon must be positive")
+    if (
+        returns.ndim != 2
+        or rewards.shape != returns.shape
+        or dones.shape != returns.shape
+    ):
+        raise ValueError("returns/rewards/dones must share shape (T, N)")
+    if global_feats.ndim != 3 or global_feats.shape[:2] != returns.shape:
+        raise ValueError("global_feats must have shape (T, N, D_GLOBAL)")
+    t_steps, n_envs = returns.shape
+    target = torch.zeros(
+        (t_steps, n_envs, len(SUCCESSOR_FEATURE_NAMES)),
+        dtype=torch.float32,
+        device=global_feats.device,
+    )
+    mask = torch.zeros(
+        (t_steps, n_envs), dtype=torch.bool, device=global_feats.device
+    )
+    if t_steps <= horizon:
+        return target, mask
+    window = t_steps - horizon
+    done_window = torch.zeros(
+        (window, n_envs), dtype=torch.bool, device=global_feats.device
+    )
+    for k in range(horizon):
+        done_window |= dones[k : k + window].to(
+            device=global_feats.device, dtype=torch.bool
+        )
+    reward_sum = torch.zeros(
+        (window, n_envs), dtype=torch.float32, device=global_feats.device
+    )
+    for k in range(horizon):
+        reward_sum += torch.nan_to_num(
+            rewards[k : k + window].to(
+                device=global_feats.device, dtype=torch.float32
+            ),
+            nan=0.0,
+            posinf=0.0,
+            neginf=0.0,
+        )
+    future_returns = torch.nan_to_num(
+        returns[horizon : horizon + window].to(
+            device=global_feats.device, dtype=torch.float32
+        ),
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0,
+    )
+    future_global = torch.nan_to_num(
+        global_feats[horizon : horizon + window].float(),
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0,
+    )
+    values = torch.stack(
+        (
+            future_returns / 10.0,
+            reward_sum / 5.0,
+            future_global[:, :, 28],
+            future_global[:, :, 8],
+            future_global[:, :, 16],
+            future_global[:, :, 17],
+            future_global[:, :, 18],
+            future_global[:, :, 19],
+        ),
+        dim=-1,
+    )
+    valid = ~done_window
+    target[:window] = values * valid.unsqueeze(-1).to(values.dtype)
+    mask[:window] = valid
+    return target, mask
+
+
+PUBLIC_WORLD_MODEL_FEATURE_NAMES: tuple[str, ...] = (
+    "ante_delta",
+    "chips_log_delta",
+    "blind_progress_delta",
+    "remaining_chips_log_delta",
+    "hands_left_delta",
+    "discards_left_delta",
+    "hand_size_delta",
+    "joker_count_delta",
+    "consumable_count_delta",
+    "dollars_symlog_delta",
+    "dollars_linear_delta",
+    "growth_phi_delta",
+)
+PUBLIC_WORLD_MODEL_GLOBAL_INDICES: tuple[int, ...] = (
+    8,
+    15,
+    16,
+    17,
+    18,
+    19,
+    22,
+    23,
+    25,
+    27,
+    28,
+    301,
+)
+HINDSIGHT_GOAL_VALUES: tuple[float, ...] = (8.0, 9.0, 10.0)
+
+
+def build_hindsight_goal_targets(
+    final_ante: torch.Tensor, valid: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Build binary goal-reach labels for Ante 8/9/10 hindsight relabeling.
+
+    ``final_ante`` and ``valid`` are per-decision values broadcast from a
+    completed real episode.  Practice snapshots are excluded by ``valid`` in
+    the rollout collector.  Non-finite labels are masked and zeroed.
+    """
+    if final_ante.shape != valid.shape:
+        raise ValueError("final_ante and valid must have the same shape")
+    ante = torch.nan_to_num(
+        final_ante.float(), nan=0.0, posinf=0.0, neginf=0.0
+    )
+    usable = valid.bool() & torch.isfinite(final_ante.float())
+    goals = torch.tensor(
+        HINDSIGHT_GOAL_VALUES,
+        device=final_ante.device,
+        dtype=torch.float32,
+    )
+    labels = (ante.unsqueeze(-1) >= goals).float()
+    labels = labels * usable.unsqueeze(-1).float()
+    return labels, usable
+
+
+def build_world_model_targets(
+    global_feats: torch.Tensor,
+    dones: torch.Tensor,
+    transition_valid: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Build one-step public-state deltas from consecutive rollout states.
+
+    For transition ``t -> t+1``, a label is valid only when the action did not
+    terminate the episode and the environment was not rewritten to a practice
+    snapshot.  The final rollout row has no stored successor and stays masked.
+    """
+    if global_feats.ndim != 3:
+        raise ValueError("global_feats must have shape (T, N, D_GLOBAL)")
+    t_steps, n_envs, _ = global_feats.shape
+    if dones.shape != (t_steps, n_envs) or transition_valid.shape != (
+        t_steps,
+        n_envs,
+    ):
+        raise ValueError("dones and transition_valid must match (T, N)")
+    target = torch.zeros(
+        (t_steps, n_envs, len(PUBLIC_WORLD_MODEL_GLOBAL_INDICES)),
+        dtype=torch.float32,
+        device=global_feats.device,
+    )
+    mask = torch.zeros(
+        (t_steps, n_envs), dtype=torch.bool, device=global_feats.device
+    )
+    if t_steps <= 1:
+        return target, mask
+
+    clean = torch.nan_to_num(
+        global_feats.float(), nan=0.0, posinf=0.0, neginf=0.0
+    )
+    indices = torch.tensor(
+        PUBLIC_WORLD_MODEL_GLOBAL_INDICES,
+        dtype=torch.long,
+        device=global_feats.device,
+    )
+    current = clean[:-1].index_select(-1, indices)
+    following = clean[1:].index_select(-1, indices)
+    delta = (following - current).clamp(-4.0, 4.0)
+    valid = (
+        transition_valid[:-1].to(device=global_feats.device, dtype=torch.bool)
+        & ~dones[:-1].to(device=global_feats.device, dtype=torch.bool)
+    )
+    target[:-1] = delta * valid.unsqueeze(-1).to(delta.dtype)
+    mask[:-1] = valid
+    return target, mask
+
+
+def build_inverse_dynamics_transition_inputs(
+    latents: torch.Tensor,
+    dones: torch.Tensor,
+    transition_valid: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Align public CLS latents with the immediate non-terminal successor.
+
+    The inverse-dynamics target is the selected play action that produced
+    ``t -> t+1``.  ``transition_valid`` is the online mask also used by the
+    public world model; it excludes terminal transitions and practice-snapshot
+    rewrites before the next row is stored.  The final rollout row has no
+    successor and is always masked.
+    """
+    if latents.ndim != 3:
+        raise ValueError("inverse-dynamics latents must have shape (T, N, D)")
+    t_steps, n_envs, latent_dim = latents.shape
+    if dones.shape != (t_steps, n_envs) or transition_valid.shape != (
+        t_steps,
+        n_envs,
+    ):
+        raise ValueError("dones and transition_valid must match (T, N)")
+    successor = torch.zeros(
+        (t_steps, n_envs, latent_dim),
+        dtype=torch.float32,
+        device=latents.device,
+    )
+    mask = torch.zeros(
+        (t_steps, n_envs), dtype=torch.bool, device=latents.device
+    )
+    if latent_dim <= 0 or t_steps <= 1:
+        return successor, mask
+    clean = torch.nan_to_num(
+        latents.float(), nan=0.0, posinf=0.0, neginf=0.0
+    )
+    valid = (
+        transition_valid[:-1].to(device=latents.device, dtype=torch.bool)
+        & ~dones[:-1].to(device=latents.device, dtype=torch.bool)
+    )
+    successor[:-1] = clean[1:] * valid.unsqueeze(-1).to(clean.dtype)
+    mask[:-1] = valid
+    return successor, mask
+
+
+def build_logged_q_lambda_targets(
+    buf: RolloutBuffer,
+    cfg: TrainConfig,
+    current_log_probs: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor, dict[str, float]]:
+    """Build clipped logged-action Q(lambda) SARSA targets.
+
+    This is deliberately the conservative logged-action Q(lambda) version,
+    not a max-Retrace operator.  For a behavior snapshot target ``Q_t`` and
+    ``V_t`` the reverse recursion is
+
+        ratio_t = clamp(exp(logpi(a_t|s_t) - logmu(a_t|s_t)), 0, ratio_clip)
+        c_t     = trace_lambda * ratio_t          (play actions only)
+        F_t     = reward_t + gamma*(1-done_t)*V_{t+1} - Q_t
+                  + gamma*(1-done_t)*c_t*F_{t+1}
+        target_t = clamp(Q_t + F_t, -target_clip, +target_clip)
+
+    The synchronous launcher calls this before any PPO update, where the
+    behavior policy and current pre-update policy are the same snapshot, so
+    ``ratio_t == 1``.  The optional log-prob arguments keep the clamp explicit
+    and testable for future off-policy use.  The Q/V bootstrap columns are
+    themselves Polyak target-head outputs, not online values.
+    """
+    if cfg.logged_q_lambda_dim <= 0:
+        raise ValueError("logged Q(lambda) target builder requires dim > 0")
+    rewards = buf.rewards.to(dtype=torch.float32)
+    dones = buf.dones.to(dtype=torch.bool)
+    actions = buf.actions.to(dtype=torch.long)
+    masks = buf.action_mask.to(dtype=torch.bool)
+    target_q = torch.nan_to_num(
+        buf.logged_q_lambda_target_value.to(dtype=torch.float32),
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0,
+    )
+    target_v = torch.nan_to_num(
+        buf.logged_q_lambda_target_v.to(dtype=torch.float32),
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0,
+    )
+    if (rewards.shape != dones.shape) or (rewards.shape != target_q.shape):
+        raise ValueError("logged Q(lambda) buffer tensors must share (T, N)")
+    t_steps, n_envs = rewards.shape
+    if masks.shape[:2] != (t_steps, n_envs):
+        raise ValueError("logged Q(lambda) action mask shape mismatch")
+    safe_act = actions.clamp(0, 636)
+    legal_selected = masks.gather(
+        -1, safe_act.unsqueeze(-1)
+    ).squeeze(-1)
+    valid_play = (actions >= 0) & (actions < 637) & legal_selected
+
+    if current_log_probs is None:
+        ratio = torch.ones_like(target_q)
+    else:
+        cur = current_log_probs.to(dtype=torch.float32)
+        if cur.shape != target_q.shape:
+            raise ValueError("logged Q(lambda) current log-probs shape mismatch")
+        ratio = torch.exp(
+            (cur - buf.log_probs.to(dtype=torch.float32)).clamp(-20.0, 20.0)
+        )
+    ratio = torch.nan_to_num(
+        ratio, nan=0.0, posinf=float(cfg.logged_q_lambda_ratio_clip), neginf=0.0
+    )
+    ratio_capped = ratio.clamp(0.0, float(cfg.logged_q_lambda_ratio_clip))
+    ratio_clipped = (ratio > float(cfg.logged_q_lambda_ratio_clip)).float()
+    trace_coef = float(cfg.logged_q_lambda_trace) * ratio_capped
+    trace_coef = torch.where(
+        valid_play, trace_coef, torch.zeros_like(trace_coef)
+    )
+
+    gamma = float(cfg.gamma)
+    target_clip = float(cfg.logged_q_lambda_target_clip)
+    targets = torch.zeros_like(target_q)
+    valid_target = torch.zeros_like(target_q, dtype=torch.bool)
+    clip_hits = torch.zeros_like(target_q)
+    tail_next = torch.zeros_like(target_q)
+
+    for t in range(t_steps - 1, -1, -1):
+        done_t = dones[t]
+        has_stored_successor = t < (t_steps - 1)
+        if not has_stored_successor and not bool(done_t.all()):
+            # A rollout boundary with non-terminal envs has no stored V(s_T).
+            # Leave the terminal row masked and cut the trace at the boundary.
+            tail = torch.where(
+                done_t,
+                rewards[t] - target_q[t],
+                torch.zeros_like(target_q[t]),
+            )
+            raw = target_q[t] + tail
+            row_valid = valid_play[t] & done_t
+        else:
+            v_next = torch.zeros_like(target_v[t])
+            if has_stored_successor:
+                v_next = torch.where(
+                    done_t,
+                    torch.zeros_like(target_v[t]),
+                    target_v[t + 1],
+                )
+            continuation = (~done_t).to(dtype=torch.float32)
+            residual = rewards[t] + gamma * continuation * v_next - target_q[t]
+            tail = residual + gamma * continuation * trace_coef[t] * tail_next
+            raw = target_q[t] + tail
+            row_valid = valid_play[t] & torch.isfinite(raw)
+        targets[t] = torch.where(
+            row_valid,
+            raw.clamp(-target_clip, target_clip),
+            torch.zeros_like(raw),
+        )
+        valid_target[t] = row_valid
+        clip_hits[t] = (
+            row_valid & (raw.abs() > target_clip)
+        ).to(dtype=torch.float32)
+        tail_next = tail
+
+    count = int(valid_target.sum().item())
+    denom = max(count, 1)
+    finite_targets = targets[valid_target]
+    target_mean = float(finite_targets.mean().item()) if count else 0.0
+    target_std = (
+        float(finite_targets.std(unbiased=False).item()) if count > 1 else 0.0
+    )
+    info = {
+        "ratio_mean": float(ratio[valid_play].mean().item())
+        if bool(valid_play.any()) else 0.0,
+        "ratio_clipped_fraction": float(
+            (ratio_clipped * valid_play.float()).sum().item() / max(int(valid_play.sum().item()), 1)
+        ),
+        "target_clip_fraction": float(clip_hits.sum().item() / denom),
+        "target_valid_fraction": float(valid_target.float().mean().item()),
+        "target_mean": target_mean,
+        "target_std": target_std,
+    }
+    return targets, valid_target, info
+
+
+def build_rudder_credit_targets(
+    rewards: torch.Tensor,
+    dones: torch.Tensor,
+    transition_valid: torch.Tensor,
+    target_clip: float = 20.0,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Build completed rollout-local episode-segment RUDDER targets.
+
+    The implementation is intentionally limited to segments that both start and
+    finish inside one rollout buffer.  A non-terminal invalid transition (a
+    practice snapshot restore or other synthetic rewrite) discards the pending
+    segment, while a real ``done`` completes it.  Every live position in a
+    completed segment receives that segment's total raw reward as the prefix
+    return-prediction target.
+    """
+    if rewards.ndim != 2 or tuple(dones.shape) != tuple(rewards.shape):
+        raise ValueError("RUDDER rewards/dones must share shape (T,N)")
+    if tuple(transition_valid.shape) != tuple(rewards.shape):
+        raise ValueError("RUDDER transition_valid must have shape (T,N)")
+    t_steps, n_envs = rewards.shape
+    rew = torch.nan_to_num(
+        rewards.detach().float().cpu(), nan=0.0, posinf=0.0, neginf=0.0
+    )
+    done_b = dones.detach().to(dtype=torch.bool).cpu()
+    valid_b = transition_valid.detach().to(dtype=torch.bool).cpu()
+    targets = torch.zeros((t_steps, n_envs), dtype=torch.float32)
+    mask = torch.zeros((t_steps, n_envs), dtype=torch.bool)
+    starts = torch.zeros((t_steps, n_envs), dtype=torch.bool)
+    seg_ids = torch.zeros((t_steps, n_envs), dtype=torch.long)
+    next_seg_id = 0
+    cap = float(target_clip)
+    if not np.isfinite(cap) or cap <= 0.0:
+        raise ValueError("RUDDER target_clip must be finite and positive")
+
+    for n in range(n_envs):
+        pending_positions: list[int] = []
+        pending_return = 0.0
+        for t in range(t_steps):
+            new_segment = (
+                t == 0
+                or bool(done_b[t - 1, n])
+                or not bool(valid_b[t - 1, n])
+            )
+            if new_segment:
+                starts[t, n] = True
+                pending_positions = []
+                pending_return = 0.0
+
+            done_t = bool(done_b[t, n])
+            valid_t = bool(valid_b[t, n])
+            if done_t or valid_t:
+                pending_positions.append(t)
+                pending_return += float(rew[t, n].item())
+
+            if not done_t and not valid_t:
+                # Synthetic/snapshot boundary: no completed real segment.
+                pending_positions = []
+                pending_return = 0.0
+                continue
+
+            if done_t and pending_positions:
+                segment_return = max(-cap, min(cap, pending_return))
+                for pos in pending_positions:
+                    targets[pos, n] = float(segment_return)
+                    mask[pos, n] = True
+                    seg_ids[pos, n] = next_seg_id
+                next_seg_id += 1
+                pending_positions = []
+                pending_return = 0.0
+
+    return targets, mask, starts, seg_ids
+
+
+def prepare_rudder_credit_rewards(
+    model: Any,
+    buf: RolloutBuffer,
+    cfg: Any,
+    device: torch.device,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """Populate RUDDER targets and return reward-reweighted GAE inputs."""
+    target, mask, starts, seg_ids = build_rudder_credit_targets(
+        buf.rewards,
+        buf.dones,
+        buf.world_model_valid,
+        target_clip=float(cfg.rudder_credit_target_clip),
+    )
+    buf.rudder_return_target.copy_(target)
+    buf.rudder_return_mask.copy_(mask)
+    buf.rudder_centered_contribution.zero_()
+    raw_rewards = torch.nan_to_num(
+        buf.rewards.float(), nan=0.0, posinf=0.0, neginf=0.0
+    )
+    if not bool(mask.any()):
+        return raw_rewards, {
+            "alpha": 0.0,
+            "return_loss": 0.0,
+            "contribution_abs": 0.0,
+            "segment_count": 0.0,
+            "valid_fraction": 0.0,
+        }
+
+    raw_model = _unwrap_model(model)
+    with torch.no_grad():
+        _, centered, return_loss = raw_model.rudder_credit_sequence(
+            buf.global_feats.to(device),
+            buf.actions.to(device),
+            target.to(device),
+            mask.to(device),
+            starts.to(device),
+            seg_ids.to(device),
+        )
+        alpha = torch.tanh(raw_model.rudder_credit_alpha.detach().float())
+        centered_cpu = centered.detach().float().cpu() * mask.float()
+        if float(alpha.item()) == 0.0:
+            reweighted = raw_rewards.clone()
+        else:
+            reweighted = torch.nan_to_num(
+                raw_rewards + float(alpha.item()) * centered_cpu,
+                nan=0.0,
+                posinf=0.0,
+                neginf=0.0,
+            )
+        buf.rudder_centered_contribution.copy_(centered_cpu)
+        info = {
+            "alpha": float(alpha.item()),
+            "return_loss": float(return_loss.item()),
+            "contribution_abs": float(centered_cpu[mask].abs().mean().item()),
+            "segment_count": float((mask & starts).sum().item()),
+            "valid_fraction": float(mask.float().mean().item()),
+        }
+    return reweighted, info
+
+
+def build_temporal_cpc_targets(
+    latents: torch.Tensor,
+    dones: torch.Tensor,
+    horizon: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Align public CLS latents with the state H steps later, inside episodes."""
+    if horizon < 1:
+        raise ValueError("temporal CPC horizon must be positive")
+    if latents.ndim != 3:
+        raise ValueError("temporal CPC latents must have shape (T, N, D)")
+    if dones.shape != latents.shape[:2]:
+        raise ValueError("temporal CPC dones must have shape (T, N)")
+    t_steps, n_envs, latent_dim = latents.shape
+    target = torch.zeros(
+        (t_steps, n_envs, latent_dim),
+        dtype=torch.float32,
+        device=latents.device,
+    )
+    mask = torch.zeros(
+        (t_steps, n_envs), dtype=torch.bool, device=latents.device
+    )
+    if latent_dim <= 0 or t_steps <= horizon:
+        return target, mask
+    window = t_steps - horizon
+    done_window = torch.zeros(
+        (window, n_envs), dtype=torch.bool, device=latents.device
+    )
+    for k in range(horizon):
+        done_window |= dones[k : k + window].to(
+            device=latents.device, dtype=torch.bool
+        )
+    future = torch.nan_to_num(
+        latents[horizon : horizon + window].to(
+            device=latents.device, dtype=torch.float32
+        ),
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0,
+    )
+    valid = ~done_window
+    target[:window] = future * valid.unsqueeze(-1).to(future.dtype)
+    mask[:window] = valid
+    return target, mask
+
+
 def ppo_update(
     model: Any,
     opt_muon: torch.optim.Optimizer,
@@ -763,6 +1889,30 @@ def ppo_update(
     flat_tf = buf.tok_feats.reshape(total_b, MAX_TOKENS, D_TOKEN)
     flat_pr = buf.play_previews.reshape(total_b, NUM_SUBSETS, D_PREVIEW)
     flat_mk = buf.action_mask.reshape(total_b, ACTION_DIM)
+    flat_temporal_mem = (
+        buf.temporal_memory.reshape(total_b, cfg.temporal_memory_dim)
+        if cfg.temporal_memory_dim > 0
+        else None
+    )
+    flat_selective_ssm = (
+        buf.selective_ssm_memory.reshape(total_b, cfg.selective_ssm_memory_dim)
+        if cfg.selective_ssm_memory_dim > 0
+        else None
+    )
+    flat_associative = (
+        buf.associative_delta_memory.reshape(
+            total_b,
+            cfg.associative_delta_memory_dim,
+            2 * cfg.associative_delta_memory_dim,
+        )
+        if cfg.associative_delta_memory_dim > 0
+        else None
+    )
+    flat_option_id = buf.option_id.reshape(total_b)
+    flat_option_eligible = buf.option_eligible.reshape(total_b)
+    flat_option_selected = buf.option_selected.reshape(total_b)
+    flat_option_terminated = buf.option_terminated.reshape(total_b)
+    flat_option_old_lp = buf.option_router_log_probs.reshape(total_b)
     # [v2] 特权特征 + outcome 辅助目标
     flat_pf = buf.priv_feats.reshape(total_b, D_PRIV)
     flat_aux_t = buf.aux_target.reshape(total_b)
@@ -775,9 +1925,100 @@ def ppo_update(
     flat_forced = buf.forced.reshape(total_b)
     flat_ante_t = buf.ante_target.reshape(total_b)
     flat_ante_m = buf.ante_mask.reshape(total_b)
+    flat_endless_t = buf.endless_target.reshape(total_b, 5)
+    flat_endless_m = buf.endless_mask.reshape(total_b)
+    flat_hindsight_ante = buf.hindsight_final_ante.reshape(total_b)
+    flat_hindsight_mask = buf.hindsight_mask.reshape(total_b)
     # [v2] future-readout 目标（12 步后的 returns）
     flat_fut_t = buf.fut_target.reshape(total_b)
     flat_fut_m = buf.fut_mask.reshape(total_b)
+    flat_succ_t = buf.successor_target.reshape(total_b, -1)
+    flat_succ_m = buf.successor_mask.reshape(total_b)
+    flat_world_t = buf.world_model_target.reshape(total_b, -1)
+    flat_world_m = buf.world_model_mask.reshape(total_b)
+    if cfg.episodic_success_memory:
+        flat_episodic_action_ids = buf.episodic_action_ids.reshape(
+            total_b, buf.episodic_memory_top_k
+        )
+        flat_episodic_weights = buf.episodic_weights.reshape(
+            total_b, buf.episodic_memory_top_k
+        )
+        flat_episodic_values = buf.episodic_values.reshape(
+            total_b, buf.episodic_memory_top_k
+        )
+        flat_episodic_max_sim = buf.episodic_max_sim.reshape(total_b)
+    else:
+        flat_episodic_action_ids = None
+        flat_episodic_weights = None
+        flat_episodic_values = None
+        flat_episodic_max_sim = None
+    if cfg.temporal_cpc_dim > 0:
+        cpc_target_buf, cpc_mask_buf = build_temporal_cpc_targets(
+            buf.temporal_cpc_latent,
+            buf.dones,
+            cfg.temporal_cpc_horizon,
+        )
+        cpc_latent_width = int(buf.temporal_cpc_latent.shape[-1])
+        flat_cpc_cur = buf.temporal_cpc_latent.reshape(
+            total_b, cpc_latent_width
+        )
+        flat_cpc_target = cpc_target_buf.reshape(total_b, cpc_latent_width)
+        flat_cpc_mask = cpc_mask_buf.reshape(total_b)
+    else:
+        flat_cpc_cur = None
+        flat_cpc_target = None
+        flat_cpc_mask = None
+    if cfg.inverse_dynamics_dim > 0:
+        inv_next_buf, inv_mask_buf = build_inverse_dynamics_transition_inputs(
+            buf.temporal_cpc_latent,
+            buf.dones,
+            buf.world_model_valid,
+        )
+        inv_latent_width = int(buf.temporal_cpc_latent.shape[-1])
+        flat_inv_cur = buf.temporal_cpc_latent.reshape(
+            total_b, inv_latent_width
+        )
+        flat_inv_next = inv_next_buf.reshape(total_b, inv_latent_width)
+        flat_inv_mask = inv_mask_buf.reshape(total_b)
+    else:
+        flat_inv_cur = None
+        flat_inv_next = None
+        flat_inv_mask = None
+    if cfg.logged_q_lambda_dim > 0:
+        q_target_buf, q_target_mask_buf, q_target_info = (
+            build_logged_q_lambda_targets(buf, cfg)
+        )
+        flat_logged_q_target = q_target_buf.reshape(total_b)
+        flat_logged_q_mask = q_target_mask_buf.reshape(total_b)
+    else:
+        flat_logged_q_target = None
+        flat_logged_q_mask = None
+        q_target_info = {
+            "ratio_mean": 0.0,
+            "ratio_clipped_fraction": 0.0,
+            "target_clip_fraction": 0.0,
+            "target_valid_fraction": 0.0,
+            "target_mean": 0.0,
+            "target_std": 0.0,
+        }
+    if cfg.rudder_credit_dim > 0:
+        rudder_target_cpu, rudder_mask_cpu, rudder_starts_cpu, rudder_ids_cpu = (
+            build_rudder_credit_targets(
+                buf.rewards,
+                buf.dones,
+                buf.world_model_valid,
+                target_clip=float(cfg.rudder_credit_target_clip),
+            )
+        )
+        flat_rudder_centered = buf.rudder_centered_contribution.reshape(total_b)
+        flat_rudder_mask = rudder_mask_cpu.reshape(total_b)
+    else:
+        rudder_target_cpu = None
+        rudder_mask_cpu = None
+        rudder_starts_cpu = None
+        rudder_ids_cpu = None
+        flat_rudder_centered = None
+        flat_rudder_mask = None
     flat_mon_t = buf.money_target.reshape(total_b)
 
     model.train()
@@ -787,15 +2028,74 @@ def ppo_update(
     v_losses: list[float] = []
     aux_losses: list[float] = []
     fut_losses: list[float] = []
+    succ_losses: list[float] = []
+    succ_feature_batches: list[torch.Tensor] = []
+    world_losses: list[float] = []
+    world_feature_batches: list[torch.Tensor] = []
+    inverse_losses: list[float] = []
+    inverse_accs: list[float] = []
+    inverse_top5s: list[float] = []
+    inverse_confidences: list[float] = []
+    inverse_entropies: list[float] = []
+    inverse_u_cur_norms: list[float] = []
+    inverse_u_next_norms: list[float] = []
+    cpc_losses: list[float] = []
+    cpc_accs: list[float] = []
+    cpc_pos_cos: list[float] = []
+    quantile_losses: list[float] = []
+    quantile_baseline_losses: list[float] = []
+    quantile_cal_errors: list[float] = []
+    quantile_tail_widths: list[float] = []
+    logged_q_losses: list[float] = []
+    logged_q_v_losses: list[float] = []
+    logged_q_adv_stds: list[float] = []
+    logged_q_residual_means: list[float] = []
+    logged_q_residual_abs: list[float] = []
+    rudder_return_losses: list[float] = []
+    rudder_alpha_losses: list[float] = []
+    rudder_alpha_corrs: list[float] = []
+    hindsight_losses: list[float] = []
+    hindsight_q_losses: list[float] = []
+    hindsight_v_losses: list[float] = []
+    hindsight_brier_batches: list[torch.Tensor] = []
+    hindsight_adv_std_batches: list[torch.Tensor] = []
+    hindsight_pos_batches: list[torch.Tensor] = []
+    diffusion_refiner_losses: list[float] = []
+    autoregressive_subset_losses: list[float] = []
+    autoregressive_subset_size_entropies: list[float] = []
+    autoregressive_subset_pointer_entropies: list[float] = []
+    masked_entity_reconstruction_losses: list[float] = []
+    masked_entity_reconstruction_vicreg_losses: list[float] = []
+    masked_entity_reconstruction_mask_fractions: list[float] = []
+    masked_entity_reconstruction_hand_losses: list[float] = []
+    masked_entity_reconstruction_joker_losses: list[float] = []
+    masked_entity_reconstruction_other_losses: list[float] = []
+    option_router_losses: list[float] = []
+    option_termination_losses: list[float] = []
+    option_termination_probs: list[float] = []
+    option_switch_rates: list[float] = []
     money_losses: list[float] = []
     bc_losses: list[float] = []
     ante_losses: list[float] = []
+    endless_losses: list[float] = []
     sil_losses: list[float] = []
     cf_losses: list[float] = []
     ent_tac_list: list[float] = []
     ent_mac_list: list[float] = []
     kls: list[float] = []
     clip_fracs: list[float] = []
+    temporal_norms: list[float] = []
+    temporal_updates: list[float] = []
+    temporal_saturations: list[float] = []
+    temporal_retentions: list[float] = []
+    selective_norms: list[float] = []
+    selective_updates: list[float] = []
+    selective_saturations: list[float] = []
+    selective_retentions: list[float] = []
+    associative_norms: list[float] = []
+    associative_updates: list[float] = []
+    associative_saturations: list[float] = []
+    associative_retentions: list[float] = []
     early_stopped = False
     # [v3.3 · 老师在线蒸馏] 本轮的平均蒸馏损失 / top-1 一致率统计
     tkl_losses: list[float] = []
@@ -818,9 +2118,50 @@ def ppo_update(
             mb_vf_sum = 0.0
             mb_aux_sum = 0.0
             mb_fut_sum = 0.0
+            mb_succ_sum = 0.0
+            mb_world_sum = 0.0
+            mb_inverse_sum = 0.0
+            mb_inverse_acc_sum = 0.0
+            mb_inverse_top5_sum = 0.0
+            mb_inverse_conf_sum = 0.0
+            mb_inverse_ent_sum = 0.0
+            mb_inverse_u_cur_sum = 0.0
+            mb_inverse_u_next_sum = 0.0
+            mb_inverse_valid_count = 0.0
+            mb_cpc_sum = 0.0
+            mb_cpc_acc_sum = 0.0
+            mb_cpc_pos_sum = 0.0
+            mb_cpc_count = 0.0
+            mb_quantile_sum = 0.0
+            mb_quantile_base_sum = 0.0
+            mb_quantile_cal_sum = 0.0
+            mb_quantile_width_sum = 0.0
+            mb_logged_q_sum = 0.0
+            mb_logged_q_v_sum = 0.0
+            mb_logged_q_adv_std_sum = 0.0
+            mb_logged_q_res_mean_sum = 0.0
+            mb_logged_q_res_abs_sum = 0.0
+            mb_hindsight_sum = 0.0
+            mb_hindsight_q_sum = 0.0
+            mb_hindsight_v_sum = 0.0
+            mb_diffusion_sum = 0.0
+            mb_autoregressive_sum = 0.0
+            mb_autoregressive_size_entropy_sum = 0.0
+            mb_autoregressive_pointer_entropy_sum = 0.0
+            mb_mera_reconstruction_sum = 0.0
+            mb_mera_vicreg_sum = 0.0
+            mb_mera_mask_fraction_sum = 0.0
+            mb_mera_hand_loss_sum = 0.0
+            mb_mera_joker_loss_sum = 0.0
+            mb_mera_other_loss_sum = 0.0
+            mb_option_router_sum = 0.0
+            mb_option_term_sum = 0.0
+            mb_option_term_prob_sum = 0.0
+            mb_option_switch_sum = 0.0
             mb_money_sum = 0.0
             mb_bc_sum = 0.0
             mb_ante_sum = 0.0
+            mb_endless_sum = 0.0
             mb_sil_sum = 0.0
             mb_cf_sum = 0.0
             mb_tkl_loss_sum = 0.0
@@ -831,6 +2172,19 @@ def ppo_update(
             mb_tac_cnt = 0
             mb_mac_ent_sum = 0.0
             mb_mac_cnt = 0
+            mb_temporal_norm_sum = 0.0
+            mb_temporal_update_sum = 0.0
+            mb_temporal_saturation_sum = 0.0
+            mb_temporal_retention_sum = 0.0
+            mb_selective_norm_sum = 0.0
+            mb_selective_update_sum = 0.0
+            mb_selective_saturation_sum = 0.0
+            mb_selective_retention_sum = 0.0
+            mb_associative_norm_sum = 0.0
+            mb_associative_update_sum = 0.0
+            mb_associative_saturation_sum = 0.0
+            mb_associative_retention_sum = 0.0
+            mb_did_backward = False
 
             for m_start in range(0, mb_len, micro):
                 idx = mb_idx[m_start : m_start + micro]
@@ -854,9 +2208,187 @@ def ppo_update(
                 mac = flat_is_macro[idx].to(device, non_blocking=True)
                 tac = ~mac
 
-                logits, _, _, v_tac_logits, v_mac_logits, aux_logit, future_corr = model(
-                    g, tv, tk, tc, ts, tf, pr, mk, pf
-                )
+                temporal_in = None
+                temporal_next = None
+                selective_in = None
+                selective_next = None
+                associative_in = None
+                associative_next = None
+                successor_pred = None
+                world_model_pred = None
+                inverse_action_embed = None
+                logged_q_online = None
+                logged_q_public_v = None
+                quantile_play = None
+                quantile_baseline = None
+                option_router_logits = None
+                option_termination_logits = None
+                hindsight_goal_q = None
+                hindsight_goal_v = None
+                diffusion_bit_logits = None
+                diffusion_bit_targets = None
+                diffusion_top_indices = None
+                autoregressive_subset_log_q = None
+                autoregressive_subset_size_probs = None
+                autoregressive_subset_pointer_entropy = None
+                mera_prediction = None
+                mera_target = None
+                mera_mask = None
+                mera_vicreg = None
+                model_kwargs: dict[str, Any] = {}
+                if flat_temporal_mem is not None:
+                    temporal_in = flat_temporal_mem[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["temporal_memory"] = temporal_in
+                    model_kwargs["return_temporal_memory"] = True
+                if flat_selective_ssm is not None:
+                    selective_in = flat_selective_ssm[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["selective_ssm_state"] = selective_in
+                    model_kwargs["return_selective_ssm_state"] = True
+                if flat_associative is not None:
+                    associative_in = flat_associative[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["associative_delta_memory"] = associative_in
+                    model_kwargs["return_associative_delta_memory"] = True
+                if cfg.successor_future_dim > 0:
+                    model_kwargs["return_successor"] = True
+                if cfg.public_world_model_dim > 0:
+                    model_kwargs["return_world_model"] = True
+                if cfg.quantile_risk_dim > 0:
+                    model_kwargs["return_quantile_risk"] = True
+                if cfg.option_critic_options > 0:
+                    model_kwargs["option_id"] = flat_option_id[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["option_force_id"] = True
+                    model_kwargs["return_option_critic"] = True
+                if cfg.inverse_dynamics_dim > 0:
+                    model_kwargs["return_inverse_dynamics_action_embed"] = True
+                if cfg.logged_q_lambda_dim > 0:
+                    model_kwargs["return_logged_q_lambda"] = True
+                if cfg.episodic_success_memory:
+                    assert flat_episodic_action_ids is not None
+                    assert flat_episodic_weights is not None
+                    assert flat_episodic_values is not None
+                    assert flat_episodic_max_sim is not None
+                    model_kwargs["episodic_action_ids"] = flat_episodic_action_ids[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["episodic_weights"] = flat_episodic_weights[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["episodic_values"] = flat_episodic_values[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["episodic_max_sim"] = flat_episodic_max_sim[idx].to(
+                        device, non_blocking=True
+                    )
+                    model_kwargs["episodic_top_k"] = buf.episodic_memory_top_k
+                if cfg.local_trajectory_dim > 0:
+                    model_kwargs.update(
+                        build_local_trajectory_windows(
+                            buf,
+                            idx,
+                            history_len=cfg.local_trajectory_window - 1,
+                            device=device,
+                        )
+                    )
+                if cfg.hindsight_goal_dim > 0:
+                    model_kwargs["return_hindsight_goal"] = True
+                if cfg.diffusion_refiner_dim > 0:
+                    model_kwargs["return_diffusion_refiner"] = True
+                if cfg.autoregressive_subset_dim > 0:
+                    model_kwargs["return_autoregressive_subset"] = True
+                if cfg.masked_entity_reconstruction_dim > 0:
+                    model_kwargs[
+                        "return_masked_entity_reconstruction"
+                    ] = True
+                if model_kwargs:
+                    model_out = model(
+                        g, tv, tk, tc, ts, tf, pr, mk, pf, **model_kwargs
+                    )
+                    (
+                        logits,
+                        _,
+                        _,
+                        v_tac_logits,
+                        v_mac_logits,
+                        aux_logit,
+                        future_corr,
+                    ) = model_out[:7]
+                    extra_idx = 7
+                    if "return_temporal_memory" in model_kwargs:
+                        temporal_next = model_out[extra_idx]
+                        extra_idx += 1
+                    if "return_selective_ssm_state" in model_kwargs:
+                        selective_next = model_out[extra_idx]
+                        extra_idx += 1
+                    if "return_associative_delta_memory" in model_kwargs:
+                        associative_next = model_out[extra_idx]
+                        extra_idx += 1
+                    if "return_successor" in model_kwargs:
+                        successor_pred = model_out[extra_idx]
+                        extra_idx += 1
+                    if "return_world_model" in model_kwargs:
+                        world_model_pred = model_out[extra_idx]
+                        extra_idx += 1
+                    if "return_quantile_risk" in model_kwargs:
+                        quantile_play = model_out[extra_idx]
+                        quantile_baseline = model_out[extra_idx + 1]
+                        extra_idx += 2
+                    if "return_option_critic" in model_kwargs:
+                        option_router_logits = model_out[extra_idx]
+                        option_termination_logits = model_out[extra_idx + 1]
+                        # selected option / masks follow; force-id means they
+                        # are deterministic copies of the behavior state.
+                        extra_idx += 5
+                    if "return_inverse_dynamics_action_embed" in model_kwargs:
+                        inverse_action_embed = model_out[extra_idx]
+                        extra_idx += 1
+                    if "return_logged_q_lambda" in model_kwargs:
+                        logged_q_online = model_out[extra_idx]
+                        logged_q_public_v = model_out[extra_idx + 1]
+                        # target Q/V are returned for rollout storage; PPO
+                        # targets come from the detached buffer columns.
+                        extra_idx += 4
+                    if "return_hindsight_goal" in model_kwargs:
+                        hindsight_goal_q = model_out[extra_idx]
+                        hindsight_goal_v = model_out[extra_idx + 1]
+                        extra_idx += 2
+                    if "return_diffusion_refiner" in model_kwargs:
+                        diffusion_bit_logits = model_out[extra_idx]
+                        diffusion_bit_targets = model_out[extra_idx + 1]
+                        diffusion_top_indices = model_out[extra_idx + 2]
+                        extra_idx += 3
+                    if "return_local_trajectory_base" in model_kwargs:
+                        extra_idx += 1
+                    if "return_autoregressive_subset" in model_kwargs:
+                        autoregressive_subset_log_q = model_out[extra_idx]
+                        autoregressive_subset_size_probs = model_out[extra_idx + 1]
+                        autoregressive_subset_pointer_entropy = model_out[
+                            extra_idx + 2
+                        ]
+                        extra_idx += 3
+                    if "return_masked_entity_reconstruction" in model_kwargs:
+                        mera_prediction = model_out[extra_idx]
+                        mera_target = model_out[extra_idx + 1]
+                        mera_mask = model_out[extra_idx + 2]
+                        mera_vicreg = model_out[extra_idx + 3]
+                        extra_idx += 4
+                else:
+                    (
+                        logits,
+                        _,
+                        _,
+                        v_tac_logits,
+                        v_mac_logits,
+                        aux_logit,
+                        future_corr,
+                    ) = model(g, tv, tk, tc, ts, tf, pr, mk, pf)
                 log_probs_all = F.log_softmax(logits, dim=-1)
                 probs_all = log_probs_all.exp()
                 new_lp = log_probs_all.gather(-1, act.unsqueeze(-1)).squeeze(-1)
@@ -968,6 +2500,855 @@ def ppo_update(
                 else:
                     future_loss = torch.zeros((), device=device)
 
+                if (
+                    cfg.successor_future_dim > 0
+                    and cfg.successor_future_coef > 0.0
+                ):
+                    if successor_pred is None:
+                        raise RuntimeError(
+                            "successor head was not returned although enabled"
+                        )
+                    succ_m = flat_succ_m[idx].to(device, non_blocking=True)
+                    succ_m = succ_m & (act >= 0) & (act < NUM_SUBSETS)
+                    if bool(succ_m.any()):
+                        succ_ai = act.clamp(0, NUM_SUBSETS - 1)
+                        gather_idx = succ_ai.view(-1, 1, 1).expand(
+                            -1, 1, cfg.successor_future_dim
+                        )
+                        selected_succ = torch.gather(
+                            successor_pred, 1, gather_idx
+                        ).squeeze(1)
+                        succ_t = flat_succ_t[idx].to(
+                            device, non_blocking=True
+                        )
+                        succ_mf = succ_m.to(dtype=selected_succ.dtype)
+                        per_action = ((selected_succ - succ_t) ** 2).mean(
+                            dim=-1
+                        )
+                        successor_loss = (
+                            per_action * succ_mf
+                        ).sum() / succ_mf.sum().clamp_min(1.0)
+                        per_feature = (
+                            ((selected_succ - succ_t) ** 2)
+                            * succ_mf.unsqueeze(-1)
+                        ).sum(dim=0) / succ_mf.sum().clamp_min(1.0)
+                        succ_feature_batches.append(
+                            per_feature.detach().cpu().float()
+                        )
+                    else:
+                        successor_loss = torch.zeros((), device=device)
+                else:
+                    successor_loss = torch.zeros((), device=device)
+
+                if (
+                    cfg.public_world_model_dim > 0
+                    and cfg.public_world_model_coef > 0.0
+                ):
+                    if world_model_pred is None:
+                        raise RuntimeError(
+                            "public world model was not returned although enabled"
+                        )
+                    world_m = flat_world_m[idx].to(
+                        device, non_blocking=True
+                    )
+                    world_m = world_m & (act >= 0) & (act < NUM_SUBSETS)
+                    if bool(world_m.any()):
+                        world_ai = act.clamp(0, NUM_SUBSETS - 1)
+                        gather_idx = world_ai.view(-1, 1, 1).expand(
+                            -1, 1, cfg.public_world_model_dim
+                        )
+                        selected_world = torch.gather(
+                            world_model_pred, 1, gather_idx
+                        ).squeeze(1)
+                        world_t = flat_world_t[idx].to(
+                            device, non_blocking=True
+                        )
+                        world_mf = world_m.to(dtype=selected_world.dtype)
+                        per_action = (
+                            (selected_world - world_t) ** 2
+                        ).mean(dim=-1)
+                        world_model_loss = (
+                            per_action * world_mf
+                        ).sum() / world_mf.sum().clamp_min(1.0)
+                        per_feature = (
+                            ((selected_world - world_t) ** 2)
+                            * world_mf.unsqueeze(-1)
+                        ).sum(dim=0) / world_mf.sum().clamp_min(1.0)
+                        world_feature_batches.append(
+                            per_feature.detach().cpu().float()
+                        )
+                    else:
+                        world_model_loss = torch.zeros((), device=device)
+                else:
+                    world_model_loss = torch.zeros((), device=device)
+
+                # Inverse-dynamics action representation learning.  The
+                # classification target is the behavior rollout's selected
+                # legal play action.  ``world_model_valid`` excludes terminal
+                # and practice-rewrite transitions before the next latent is
+                # used as a target.
+                inverse_valid_count = 0.0
+                if (
+                    cfg.inverse_dynamics_dim > 0
+                    and cfg.inverse_dynamics_coef > 0.0
+                ):
+                    if inverse_action_embed is None:
+                        raise RuntimeError(
+                            "inverse-dynamics action embeddings were not returned"
+                        )
+                    assert flat_inv_cur is not None
+                    assert flat_inv_next is not None
+                    assert flat_inv_mask is not None
+                    act_i = act.long()
+                    play_ok = (act_i >= 0) & (act_i < NUM_SUBSETS)
+                    safe_play = act_i.clamp(0, NUM_SUBSETS - 1)
+                    chosen_valid = mk[:, :NUM_SUBSETS].gather(
+                        1, safe_play.unsqueeze(-1)
+                    ).squeeze(-1).to(dtype=torch.bool)
+                    inv_m = (
+                        flat_inv_mask[idx].to(device=device, dtype=torch.bool)
+                        & play_ok
+                        & chosen_valid
+                    )
+                    if bool(inv_m.any()):
+                        inverse_valid_count = float(inv_m.sum().item())
+                        cur_lat = flat_inv_cur[idx].to(device, non_blocking=True)
+                        next_lat = flat_inv_next[idx].to(device, non_blocking=True)
+                        u_cur, u_next, inv_features = (
+                            raw_model.inverse_dynamics_project_transition(
+                                cur_lat, next_lat
+                            )
+                        )
+                        invite_scores = torch.einsum(
+                            "bd,bnd->bn",
+                            inv_features,
+                            inverse_action_embed.float(),
+                        )
+                        invite_scores = torch.nan_to_num(
+                            invite_scores,
+                            nan=-1e4,
+                            posinf=0.0,
+                            neginf=-1e4,
+                        )
+                        candidate_valid = mk[:, :NUM_SUBSETS].bool()
+                        masked_scores = invite_scores.masked_fill(
+                            ~candidate_valid, -1e4
+                        )
+                        labels = act_i.clamp(0, NUM_SUBSETS - 1)
+                        inverse_loss = F.cross_entropy(
+                            masked_scores[inv_m],
+                            labels[inv_m],
+                        )
+                        with torch.no_grad():
+                            inv_probs = torch.softmax(
+                                masked_scores[inv_m].float(), dim=-1
+                            )
+                            inv_log_probs = torch.log(
+                                inv_probs.clamp_min(1e-8)
+                            )
+                            inv_pred = masked_scores[inv_m].argmax(dim=-1)
+                            inv_labels = labels[inv_m]
+                            inv_acc = inv_pred.eq(inv_labels).float()
+                            inv_top5 = masked_scores[inv_m].topk(
+                                5, dim=-1
+                            ).indices
+                            inv_top5_acc = inv_top5.eq(
+                                inv_labels.unsqueeze(-1)
+                            ).any(dim=-1).float()
+                            inv_conf = inv_probs.max(dim=-1).values
+                            inv_entropy = -(inv_probs * inv_log_probs).sum(
+                                dim=-1
+                            )
+                        inverse_acc_value = float(inv_acc.mean().item())
+                        inverse_top5_value = float(
+                            inv_top5_acc.mean().item()
+                        )
+                        inverse_conf_value = float(inv_conf.mean().item())
+                        inverse_entropy_value = float(
+                            inv_entropy.mean().item()
+                        )
+                        inverse_u_cur_norm = float(
+                            u_cur.detach().float().norm(dim=-1).mean().item()
+                        )
+                        inverse_u_next_norm = float(
+                            u_next.detach().float().norm(dim=-1).mean().item()
+                        )
+                    else:
+                        inverse_loss = torch.zeros((), device=device)
+                        inverse_acc_value = 0.0
+                        inverse_top5_value = 0.0
+                        inverse_conf_value = 0.0
+                        inverse_entropy_value = 0.0
+                        inverse_u_cur_norm = 0.0
+                        inverse_u_next_norm = 0.0
+                else:
+                    inverse_loss = torch.zeros((), device=device)
+                    inverse_acc_value = 0.0
+                    inverse_top5_value = 0.0
+                    inverse_conf_value = 0.0
+                    inverse_entropy_value = 0.0
+                    inverse_u_cur_norm = 0.0
+                    inverse_u_next_norm = 0.0
+
+                # Action-conditioned distributional head.  Only the selected
+                # legal play action is supervised with pinball loss; the
+                # public state baseline uses all selected on-policy actions.
+                if cfg.quantile_risk_dim > 0 and cfg.quantile_risk_coef > 0.0:
+                    if quantile_play is None or quantile_baseline is None:
+                        raise RuntimeError(
+                            "quantile risk outputs were not returned although enabled"
+                        )
+                    act_i = act.long()
+                    act_ok = (act_i >= 0) & (act_i < ACTION_DIM)
+                    safe_act = act_i.clamp(0, ACTION_DIM - 1)
+                    chosen_valid = mk.gather(
+                        1, safe_act.unsqueeze(-1)
+                    ).squeeze(-1).to(dtype=torch.bool)
+                    finite_ret = torch.isfinite(ret)
+                    baseline_mask = (
+                        chosen_valid & act_ok & onp.bool() & finite_ret
+                    )
+                    if bool(baseline_mask.any()):
+                        q_base_pred = quantile_baseline.reshape(-1).float()
+                        q_base_err = (q_base_pred - ret.float()) ** 2
+                        quantile_baseline_loss = (
+                            q_base_err * baseline_mask.float()
+                        ).sum() / baseline_mask.float().sum().clamp_min(1.0)
+                    else:
+                        quantile_baseline_loss = torch.zeros((), device=device)
+
+                    quantile_mask = baseline_mask & (safe_act < NUM_SUBSETS)
+                    if bool(quantile_mask.any()):
+                        play_act = safe_act.clamp(0, NUM_SUBSETS - 1)
+                        gather_q = play_act.view(-1, 1, 1).expand(-1, 1, 8)
+                        selected_q = torch.gather(
+                            quantile_play.float(), 1, gather_q
+                        ).squeeze(1)
+                        tau = (
+                            torch.arange(8, device=device, dtype=torch.float32)
+                            + 0.5
+                        ) / 8.0
+                        target = ret.float().unsqueeze(-1)
+                        residual = target - selected_q
+                        pinball = torch.maximum(
+                            tau.unsqueeze(0) * residual,
+                            (tau.unsqueeze(0) - 1.0) * residual,
+                        )
+                        qm = quantile_mask.float().unsqueeze(-1)
+                        q_den = qm.sum().clamp_min(1.0)
+                        quantile_loss = (pinball * qm).sum() / q_den
+                        coverage = (
+                            (selected_q >= target).float() * qm
+                        ).sum(dim=0) / quantile_mask.float().sum().clamp_min(1.0)
+                        quantile_cal = (coverage - tau).abs().mean()
+                        quantile_width = (
+                            (selected_q[:, 1] - selected_q[:, 0])
+                            * quantile_mask.float()
+                        ).sum() / quantile_mask.float().sum().clamp_min(1.0)
+                    else:
+                        quantile_loss = torch.zeros((), device=device)
+                        quantile_cal = torch.zeros((), device=device)
+                        quantile_width = torch.zeros((), device=device)
+                    mb_quantile_sum += float(quantile_loss.item()) * chunk_len
+                    mb_quantile_base_sum += (
+                        float(quantile_baseline_loss.item()) * chunk_len
+                    )
+                    mb_quantile_cal_sum += float(quantile_cal.item()) * chunk_len
+                    mb_quantile_width_sum += (
+                        float(quantile_width.item()) * chunk_len
+                    )
+                else:
+                    quantile_loss = torch.zeros((), device=device)
+                    quantile_baseline_loss = torch.zeros((), device=device)
+                    quantile_cal = torch.zeros((), device=device)
+                    quantile_width = torch.zeros((), device=device)
+
+                if (
+                    cfg.logged_q_lambda_dim > 0
+                    and cfg.logged_q_lambda_coef > 0.0
+                ):
+                    if (
+                        logged_q_online is None
+                        or logged_q_public_v is None
+                        or flat_logged_q_target is None
+                        or flat_logged_q_mask is None
+                    ):
+                        raise RuntimeError(
+                            "logged Q(lambda) outputs/targets were not returned "
+                            "although enabled"
+                        )
+                    act_i = act.long()
+                    safe_act = act_i.clamp(0, NUM_SUBSETS - 1)
+                    legal_selected = mk.gather(
+                        -1, act_i.clamp(0, ACTION_DIM - 1).unsqueeze(-1)
+                    ).squeeze(-1).bool()
+                    q_mask = (
+                        flat_logged_q_mask[idx].to(device, non_blocking=True).bool()
+                        & (act_i >= 0)
+                        & (act_i < NUM_SUBSETS)
+                        & legal_selected
+                    )
+                    q_target = flat_logged_q_target[idx].to(
+                        device, non_blocking=True
+                    ).float()
+                    if bool(q_mask.any()):
+                        q_selected = logged_q_online.float().gather(
+                            1, safe_act.unsqueeze(-1)
+                        ).squeeze(-1)
+                        q_pred_err = q_selected - q_target
+                        q_loss = F.smooth_l1_loss(
+                            q_selected, q_target, reduction="none"
+                        )
+                        q_v_loss = F.smooth_l1_loss(
+                            logged_q_public_v.float(),
+                            q_target,
+                            reduction="none",
+                        )
+                        qm = q_mask.float()
+                        q_den = qm.sum().clamp_min(1.0)
+                        logged_q_loss = (q_loss * qm).sum() / q_den
+                        logged_q_v_loss = (q_v_loss * qm).sum() / q_den
+                        logged_q_res_mean = (q_pred_err * qm).sum() / q_den
+                        logged_q_res_abs = (q_pred_err.abs() * qm).sum() / q_den
+                    else:
+                        logged_q_loss = torch.zeros((), device=device)
+                        logged_q_v_loss = torch.zeros((), device=device)
+                        logged_q_res_mean = torch.zeros((), device=device)
+                        logged_q_res_abs = torch.zeros((), device=device)
+
+                    # Public Q advantage spread over all legal play candidates
+                    # is a diagnostic of whether Q-V carries action information.
+                    valid_adv = mk[:, :NUM_SUBSETS].bool()
+                    adv_den = valid_adv.sum(dim=-1).clamp_min(1).float()
+                    adv_all = logged_q_online.float() - (
+                        logged_q_public_v.float().unsqueeze(-1)
+                    )
+                    adv_mean = (
+                        adv_all * valid_adv.float()
+                    ).sum(dim=-1) / adv_den
+                    adv_var = (
+                        (adv_all - adv_mean.unsqueeze(-1)).square()
+                        * valid_adv.float()
+                    ).sum(dim=-1) / adv_den
+                    adv_std = adv_var.clamp_min(0.0).sqrt()
+                    logged_q_adv_std = adv_std.mean()
+                    mb_logged_q_sum += float(logged_q_loss.item()) * chunk_len
+                    mb_logged_q_v_sum += float(logged_q_v_loss.item()) * chunk_len
+                    mb_logged_q_adv_std_sum += float(logged_q_adv_std.item()) * chunk_len
+                    mb_logged_q_res_mean_sum += float(logged_q_res_mean.item()) * chunk_len
+                    mb_logged_q_res_abs_sum += float(logged_q_res_abs.item()) * chunk_len
+                else:
+                    logged_q_loss = torch.zeros((), device=device)
+                    logged_q_v_loss = torch.zeros((), device=device)
+                # Hindsight goal-conditioned public Q/V supervision.  Labels
+                # come only from completed real episodes; practice snapshots
+                # are masked during collection.  The live policy reads only
+                # the current Ante-8 centered advantage through its zero gate.
+                if cfg.hindsight_goal_dim > 0 and cfg.hindsight_goal_coef > 0.0:
+                    if hindsight_goal_q is None or hindsight_goal_v is None:
+                        raise RuntimeError(
+                            "hindsight goal outputs were not returned although enabled"
+                        )
+                    act_i = act.long()
+                    act_ok = (act_i >= 0) & (act_i < NUM_SUBSETS)
+                    safe_act = act_i.clamp(0, ACTION_DIM - 1)
+                    chosen_valid = mk.gather(
+                        1, safe_act.unsqueeze(-1)
+                    ).squeeze(-1).bool()
+                    labels, ante_mask = build_hindsight_goal_targets(
+                        flat_hindsight_ante[idx].to(device),
+                        flat_hindsight_mask[idx].to(device),
+                    )
+                    row_mask = ante_mask & chosen_valid & act_ok
+                    if bool(row_mask.any()):
+                        selected_q = hindsight_goal_q.float().gather(
+                            1,
+                            safe_act.view(-1, 1, 1).expand(
+                                -1, 1, len(HINDSIGHT_GOAL_VALUES)
+                            ),
+                        ).squeeze(1)
+                        state_v = hindsight_goal_v.float()
+                        mask2 = row_mask.float()
+                        mask_den = mask2.sum().clamp_min(1.0)
+                        hindsight_q_loss = (
+                            F.binary_cross_entropy_with_logits(
+                                selected_q, labels, reduction="none"
+                            )
+                            * mask2.unsqueeze(-1)
+                        ).sum() / (mask_den * len(HINDSIGHT_GOAL_VALUES))
+                        hindsight_v_loss = (
+                            F.binary_cross_entropy_with_logits(
+                                state_v, labels, reduction="none"
+                            )
+                            * mask2.unsqueeze(-1)
+                        ).sum() / (mask_den * len(HINDSIGHT_GOAL_VALUES))
+                        q_prob = torch.sigmoid(selected_q)
+                        v_prob = torch.sigmoid(state_v)
+                        hindsight_consistency = (
+                            ((q_prob - v_prob) ** 2) * mask2.unsqueeze(-1)
+                        ).sum() / (mask_den * len(HINDSIGHT_GOAL_VALUES))
+                        hindsight_loss = (
+                            0.5 * (hindsight_q_loss + hindsight_v_loss)
+                            + 0.25 * hindsight_consistency
+                        )
+
+                        brier = (
+                            ((q_prob - labels) ** 2) * mask2.unsqueeze(-1)
+                        ).sum(dim=0) / mask_den
+                        pos_rate = (labels * mask2.unsqueeze(-1)).sum(dim=0) / mask_den
+                        hindsight_brier_batches.append(brier.detach().cpu())
+                        hindsight_pos_batches.append(pos_rate.detach().cpu())
+
+                        cand_mask = (
+                            flat_hindsight_mask[idx].to(device).bool().unsqueeze(1)
+                            & mk[:, :NUM_SUBSETS].bool()
+                        ).unsqueeze(-1).float()
+                        cand_adv = hindsight_goal_q.float() - state_v.unsqueeze(1)
+                        cand_count = cand_mask.sum(dim=(0, 1)).clamp_min(1.0)
+                        cand_mean = (cand_adv * cand_mask).sum(dim=(0, 1)) / cand_count
+                        cand_var = (
+                            ((cand_adv - cand_mean.view(1, 1, -1)) ** 2) * cand_mask
+                        ).sum(dim=(0, 1)) / cand_count
+                        hindsight_adv_std_batches.append(
+                            torch.sqrt(cand_var + 1e-8).detach().cpu()
+                        )
+                    else:
+                        hindsight_loss = torch.zeros((), device=device)
+                        hindsight_q_loss = torch.zeros((), device=device)
+                        hindsight_v_loss = torch.zeros((), device=device)
+                    mb_hindsight_sum += float(hindsight_loss.item()) * chunk_len
+                    mb_hindsight_q_sum += float(hindsight_q_loss.item()) * chunk_len
+                    mb_hindsight_v_sum += float(hindsight_v_loss.item()) * chunk_len
+                else:
+                    hindsight_loss = torch.zeros((), device=device)
+                    hindsight_q_loss = torch.zeros((), device=device)
+                    hindsight_v_loss = torch.zeros((), device=device)
+
+                # Masked discrete diffusion reconstruction.  Only selected,
+                # legal on-policy play actions which are in the behavior-time
+                # top-K are supervised.  The policy residual itself is centered
+                # over that same top-K and starts at zero through its gate.
+                if (
+                    cfg.diffusion_refiner_dim > 0
+                    and cfg.diffusion_refiner_coef > 0.0
+                ):
+                    if (
+                        diffusion_bit_logits is None
+                        or diffusion_bit_targets is None
+                        or diffusion_top_indices is None
+                    ):
+                        raise RuntimeError(
+                            "diffusion refiner outputs were not returned although enabled"
+                        )
+                    act_i = act.long()
+                    act_ok = (act_i >= 0) & (act_i < NUM_SUBSETS)
+                    safe_act = act_i.clamp(0, ACTION_DIM - 1)
+                    chosen_valid = mk.gather(
+                        1, safe_act.unsqueeze(-1)
+                    ).squeeze(-1).bool()
+                    matches = diffusion_top_indices == safe_act.unsqueeze(1)
+                    has_slot = matches.any(dim=1)
+                    slot = matches.to(torch.int64).argmax(dim=1)
+                    row_ids = torch.arange(
+                        chunk_len, device=device, dtype=torch.long
+                    )
+                    selected_logits = diffusion_bit_logits.float()[row_ids, slot]
+                    selected_targets = diffusion_bit_targets.float()[row_ids, slot]
+                    rec_mask = act_ok & chosen_valid & has_slot
+                    if bool(rec_mask.any()):
+                        rec = F.binary_cross_entropy_with_logits(
+                            selected_logits,
+                            selected_targets,
+                            reduction="none",
+                        )
+                        rec = rec * rec_mask.float().unsqueeze(-1)
+                        diffusion_refiner_loss = rec.sum() / (
+                            rec_mask.float().sum().clamp_min(1.0)
+                            * max(1, cfg.diffusion_refiner_steps)
+                        )
+                    else:
+                        diffusion_refiner_loss = torch.zeros((), device=device)
+                    mb_diffusion_sum += (
+                        float(diffusion_refiner_loss.item()) * chunk_len
+                    )
+                else:
+                    diffusion_refiner_loss = torch.zeros((), device=device)
+
+                # Exact autoregressive play-subset policy.  The normalized
+                # log q(S) is supervised only on on-policy selected legal
+                # play actions; its scalar gate is trained by standard PPO.
+                if (
+                    cfg.autoregressive_subset_dim > 0
+                    and cfg.autoregressive_subset_coef > 0.0
+                ):
+                    if (
+                        autoregressive_subset_log_q is None
+                        or autoregressive_subset_size_probs is None
+                        or autoregressive_subset_pointer_entropy is None
+                    ):
+                        raise RuntimeError(
+                            "autoregressive subset outputs were not returned "
+                            "although enabled"
+                        )
+                    act_i = act.long()
+                    act_ok = (act_i >= 0) & (act_i < NUM_SUBSETS)
+                    safe_act = act_i.clamp(0, ACTION_DIM - 1)
+                    chosen_valid = mk.gather(
+                        1, safe_act.unsqueeze(-1)
+                    ).squeeze(-1).bool()
+                    ar_mask = onp.bool() & act_ok & chosen_valid
+                    if bool(ar_mask.any()):
+                        selected_log_q = autoregressive_subset_log_q.float().gather(
+                            1, safe_act.view(-1, 1)
+                        ).squeeze(-1)
+                        ar_mask_f = ar_mask.float()
+                        ar_den = ar_mask_f.sum().clamp_min(1.0)
+                        autoregressive_subset_loss = (
+                            -selected_log_q * ar_mask_f
+                        ).sum() / ar_den
+
+                        size_probs = autoregressive_subset_size_probs.float().clamp(
+                            min=1e-8
+                        )
+                        size_entropy = -(
+                            size_probs * torch.log(size_probs)
+                        ).sum(dim=-1)
+                        ar_size_entropy = (
+                            size_entropy * ar_mask_f
+                        ).sum() / ar_den
+                        ar_pointer_entropy = (
+                            autoregressive_subset_pointer_entropy.float()
+                            .mean(dim=-1)
+                            * ar_mask_f
+                        ).sum() / ar_den
+                    else:
+                        autoregressive_subset_loss = torch.zeros(
+                            (), device=device
+                        )
+                        ar_size_entropy = torch.zeros((), device=device)
+                        ar_pointer_entropy = torch.zeros((), device=device)
+                    mb_autoregressive_sum += (
+                        float(autoregressive_subset_loss.item()) * chunk_len
+                    )
+                    mb_autoregressive_size_entropy_sum += (
+                        float(ar_size_entropy.item()) * chunk_len
+                    )
+                    mb_autoregressive_pointer_entropy_sum += (
+                        float(ar_pointer_entropy.item()) * chunk_len
+                    )
+                else:
+                    autoregressive_subset_loss = torch.zeros((), device=device)
+
+                # Masked Entity Reconstruction Adapter.  The branch reconstructs
+                # masked public pre-trunk entity embeddings while its clean-view
+                # context reaches policy logits through a zero-initialized
+                # projection.  The deterministic mask needs no rollout buffer:
+                # PPO rebuilds the exact same branch from the same public row.
+                if (
+                    cfg.masked_entity_reconstruction_dim > 0
+                    and cfg.masked_entity_reconstruction_coef > 0.0
+                ):
+                    if (
+                        mera_prediction is None
+                        or mera_target is None
+                        or mera_mask is None
+                        or mera_vicreg is None
+                    ):
+                        raise RuntimeError(
+                            "masked entity reconstruction outputs were not "
+                            "returned although enabled"
+                        )
+                    pred_f = torch.nan_to_num(
+                        mera_prediction.float(),
+                        nan=0.0,
+                        posinf=0.0,
+                        neginf=0.0,
+                    )
+                    target_f = torch.nan_to_num(
+                        mera_target.float(),
+                        nan=0.0,
+                        posinf=0.0,
+                        neginf=0.0,
+                    )
+                    mask_b = mera_mask.bool()
+                    per_token_loss = F.smooth_l1_loss(
+                        pred_f,
+                        target_f,
+                        reduction="none",
+                        beta=1.0,
+                    ).mean(dim=-1)
+                    mask_f = mask_b.float()
+                    mask_count = mask_f.sum()
+                    mera_reconstruction_loss = (
+                        (per_token_loss * mask_f).sum()
+                        / mask_count.clamp_min(1.0)
+                    )
+
+                    # VICReg prevents the predicted latent projection from
+                    # collapsing to a constant while keeping reconstruction a
+                    # pure auxiliary objective (no policy gradient identity).
+                    z = torch.nan_to_num(
+                        mera_vicreg.float()[mask_b],
+                        nan=0.0,
+                        posinf=0.0,
+                        neginf=0.0,
+                    )
+                    if z.shape[0] >= 2:
+                        centered = z - z.mean(dim=0, keepdim=True)
+                        std = (centered.square().mean(dim=0) + 1.0e-4).sqrt()
+                        variance_loss = F.relu(1.0 - std).mean()
+                        covariance = (centered.t() @ centered) / float(
+                            z.shape[0] - 1
+                        )
+                        diagonal = torch.diag(
+                            torch.diagonal(covariance)
+                        )
+                        covariance_loss = (
+                            (covariance - diagonal).square().sum()
+                            / float(max(1, z.shape[-1]))
+                        )
+                        mera_vicreg_loss = variance_loss + 0.04 * covariance_loss
+                    else:
+                        mera_vicreg_loss = torch.zeros((), device=device)
+                    mera_loss = (
+                        mera_reconstruction_loss + 0.1 * mera_vicreg_loss
+                    )
+
+                    token_slots = int(pred_f.shape[1])
+                    hand_zone = torch.zeros(
+                        token_slots, device=device, dtype=torch.bool
+                    )
+                    hand_zone[: min(10, token_slots)] = True
+                    joker_zone = torch.zeros_like(hand_zone)
+                    joker_zone[16 : min(28, token_slots)] = True
+                    other_zone = ~(hand_zone | joker_zone)
+                    hand_mask = mask_f * hand_zone.unsqueeze(0).float()
+                    joker_mask = mask_f * joker_zone.unsqueeze(0).float()
+                    other_mask = mask_f * other_zone.unsqueeze(0).float()
+                    mera_hand_loss = (
+                        (per_token_loss * hand_mask).sum()
+                        / hand_mask.sum().clamp_min(1.0)
+                    )
+                    mera_joker_loss = (
+                        (per_token_loss * joker_mask).sum()
+                        / joker_mask.sum().clamp_min(1.0)
+                    )
+                    mera_other_loss = (
+                        (per_token_loss * other_mask).sum()
+                        / other_mask.sum().clamp_min(1.0)
+                    )
+                    valid_entity_count = tv[:, :token_slots].bool().float().sum()
+                    mera_mask_fraction = mask_count / valid_entity_count.clamp_min(
+                        1.0
+                    )
+                    mb_mera_reconstruction_sum += (
+                        float(mera_reconstruction_loss.item()) * chunk_len
+                    )
+                    mb_mera_vicreg_sum += (
+                        float(mera_vicreg_loss.item()) * chunk_len
+                    )
+                    mb_mera_mask_fraction_sum += (
+                        float(mera_mask_fraction.item()) * chunk_len
+                    )
+                    mb_mera_hand_loss_sum += (
+                        float(mera_hand_loss.item()) * chunk_len
+                    )
+                    mb_mera_joker_loss_sum += (
+                        float(mera_joker_loss.item()) * chunk_len
+                    )
+                    mb_mera_other_loss_sum += (
+                        float(mera_other_loss.item()) * chunk_len
+                    )
+                else:
+                    mera_loss = torch.zeros((), device=device)
+
+                if cfg.option_critic_options > 0:
+                    if option_router_logits is None or option_termination_logits is None:
+                        raise RuntimeError(
+                            "option critic outputs were not returned although enabled"
+                        )
+                    router_mask = (
+                        flat_option_selected[idx].to(device, non_blocking=True)
+                        & onp.bool()
+                    )
+                    if bool(router_mask.any()):
+                        router_logp = F.log_softmax(
+                            option_router_logits.float(), dim=-1
+                        )
+                        chosen = flat_option_id[idx].to(device).long()
+                        new_option_lp = router_logp.gather(
+                            -1, chosen.unsqueeze(-1)
+                        ).squeeze(-1)
+                        old_option_lp = flat_option_old_lp[idx].to(device)
+                        opt_log_ratio = (new_option_lp - old_option_lp).clamp(
+                            -20.0, 20.0
+                        )
+                        opt_ratio = opt_log_ratio.exp()
+                        opt_s1 = opt_ratio * adv
+                        opt_s2 = opt_ratio.clamp(
+                            1.0 - cfg.clip_eps, 1.0 + cfg.clip_eps
+                        ) * adv
+                        option_router_loss = (
+                            -torch.min(opt_s1, opt_s2) * router_mask.float()
+                        ).sum() / router_mask.float().sum().clamp_min(1.0)
+                        option_switch_rate = flat_option_terminated[idx].to(
+                            device, non_blocking=True
+                        ).float().mean()
+                    else:
+                        option_router_loss = torch.zeros((), device=device)
+                        option_switch_rate = torch.zeros((), device=device)
+
+                    term_mask = (
+                        flat_option_eligible[idx].to(device, non_blocking=True)
+                        & onp.bool()
+                    )
+                    if bool(term_mask.any()):
+                        p_term = torch.sigmoid(
+                            option_termination_logits.float()
+                        )
+                        # Option-Critic termination direction: positive
+                        # advantage prefers continuation, negative advantage
+                        # prefers termination.  This is the gradient of
+                        # A * (1-p_term) with A detached as the critic baseline.
+                        option_termination_loss = (
+                            -adv.detach()
+                            * (1.0 - p_term)
+                            * term_mask.float()
+                        ).sum() / term_mask.float().sum().clamp_min(1.0)
+                        option_termination_prob = (
+                            (p_term * term_mask.float()).sum()
+                            / term_mask.float().sum().clamp_min(1.0)
+                        )
+                    else:
+                        option_termination_loss = torch.zeros((), device=device)
+                        option_termination_prob = torch.zeros((), device=device)
+                else:
+                    option_router_loss = torch.zeros((), device=device)
+                    option_termination_loss = torch.zeros((), device=device)
+                    option_termination_prob = torch.zeros((), device=device)
+                    option_switch_rate = torch.zeros((), device=device)
+                mb_option_router_sum += float(option_router_loss.item()) * chunk_len
+                mb_option_term_sum += float(option_termination_loss.item()) * chunk_len
+                mb_option_term_prob_sum += (
+                    float(option_termination_prob.item()) * chunk_len
+                )
+                mb_option_switch_sum += float(option_switch_rate.item()) * chunk_len
+
+                if (
+                    cfg.temporal_cpc_dim > 0
+                    and cfg.temporal_cpc_coef > 0.0
+                    and flat_cpc_cur is not None
+                    and flat_cpc_target is not None
+                    and flat_cpc_mask is not None
+                ):
+                    cpc_valid = flat_cpc_mask[idx].to(device, non_blocking=True)
+                    cpc_m = int(cpc_valid.sum().item())
+                    if cpc_m >= 2:
+                        cpc_current = flat_cpc_cur[idx].to(
+                            device, non_blocking=True
+                        )
+                        cpc_future = flat_cpc_target[idx].to(
+                            device, non_blocking=True
+                        )
+                        _, cpc_prediction = raw_model._temporal_cpc_from_latent(
+                            cpc_current[cpc_valid]
+                        )
+                        with torch.no_grad():
+                            cpc_target_context, _ = (
+                                raw_model._temporal_cpc_from_latent(
+                                    cpc_future[cpc_valid]
+                                )
+                            )
+                        q = F.normalize(cpc_prediction.float(), dim=-1)
+                        k = F.normalize(cpc_target_context.float(), dim=-1)
+                        cpc_logits = torch.matmul(q, k.transpose(0, 1))
+                        cpc_logits = cpc_logits / max(
+                            float(cfg.temporal_cpc_temperature), 1e-4
+                        )
+                        cpc_labels = torch.arange(
+                            cpc_m, device=cpc_logits.device
+                        )
+                        cpc_loss = F.cross_entropy(cpc_logits, cpc_labels)
+                        with torch.no_grad():
+                            cpc_acc = (
+                                cpc_logits.argmax(dim=-1) == cpc_labels
+                            ).float().mean()
+                            cpc_pos = (q * k).sum(dim=-1).mean()
+                        mb_cpc_acc_sum += float(cpc_acc.item()) * cpc_m
+                        mb_cpc_pos_sum += float(cpc_pos.item()) * cpc_m
+                        mb_cpc_count += float(cpc_m)
+                    else:
+                        cpc_loss = torch.zeros((), device=device)
+                else:
+                    cpc_loss = torch.zeros((), device=device)
+
+                # RUDDER delayed-reward credit.  Return targets and centered
+                # contributions are built from completed rollout-local
+                # segments.  The full recurrent prefix pass is evaluated once
+                # on the first microbatch of the first PPO epoch; alpha starts
+                # at zero, so the GAE rewards used above are bitwise unchanged
+                # until the contribution head and alpha have been updated.
+                rudder_return_loss = torch.zeros((), device=device)
+                rudder_alpha_loss = torch.zeros((), device=device)
+                if (
+                    cfg.rudder_credit_dim > 0
+                    and _epoch == 0
+                    and start == 0
+                    and m_start == 0
+                ):
+                    if (
+                        rudder_target_cpu is None
+                        or rudder_mask_cpu is None
+                        or rudder_starts_cpu is None
+                        or rudder_ids_cpu is None
+                    ):
+                        raise RuntimeError("RUDDER targets were not prepared")
+                    _, _, rudder_return_loss = raw_model.rudder_credit_sequence(
+                        buf.global_feats.to(device),
+                        buf.actions.to(device),
+                        rudder_target_cpu.to(device),
+                        rudder_mask_cpu.to(device),
+                        rudder_starts_cpu.to(device),
+                        rudder_ids_cpu.to(device),
+                    )
+                    alpha_eff = torch.tanh(
+                        raw_model.rudder_credit_alpha.float()
+                    )
+                    corr_value = 0.0
+                    if (
+                        flat_rudder_mask is not None
+                        and flat_rudder_centered is not None
+                        and bool(flat_rudder_mask.any())
+                    ):
+                        adv_full = flat_adv.detach().float()
+                        c_full = flat_rudder_centered.detach().float()
+                        a_live = adv_full[flat_rudder_mask]
+                        c_live = c_full[flat_rudder_mask]
+                        a_norm = a_live / a_live.square().mean().sqrt().clamp_min(
+                            1e-6
+                        )
+                        c_norm = c_live / c_live.square().mean().sqrt().clamp_min(
+                            1e-6
+                        )
+                        corr_value = float(
+                            (a_norm * c_norm).mean().clamp(-5.0, 5.0).item()
+                        )
+                    corr_t = torch.tensor(
+                        corr_value, device=device, dtype=torch.float32
+                    )
+                    rudder_alpha_loss = (
+                        -corr_t * alpha_eff
+                        + float(cfg.rudder_credit_alpha_reg)
+                        * alpha_eff.square()
+                    )
+                    rudder_return_losses.append(
+                        float(rudder_return_loss.detach().item())
+                    )
+                    rudder_alpha_losses.append(
+                        float(rudder_alpha_loss.detach().item())
+                    )
+                    rudder_alpha_corrs.append(corr_value)
+
                 # [v3 · 金钱规划] aux 头第 3 个输出：预测 12 步后的钱（dollars/25），
                 # 让 trunk 显式建模「花钱→未来现金/利息变少」的动力学（复用 12 步窗口 mask）。
                 if (
@@ -1013,6 +3394,35 @@ def ppo_update(
                     )
                 else:
                     ante_loss = torch.zeros((), device=device)
+
+                # [v4·无尽价值] 完整网络在真通关后继续打到 Ante 上限，学习
+                # 清 Ante9/10 概率、额外底注、胜后轮数与分数余量。
+                if (
+                    cfg.endless_aux_coef > 0.0
+                    and aux_logit.dim() > 1
+                    and aux_logit.shape[-1] >= 9
+                ):
+                    em = flat_endless_m[idx].to(device, non_blocking=True)
+                    et = flat_endless_t[idx].to(device, non_blocking=True)
+                    if bool(em.any()):
+                        emf = em.float()
+                        den = emf.sum().clamp(min=1.0)
+                        c9 = F.binary_cross_entropy_with_logits(
+                            aux_logit[:, 4], et[:, 0], reduction="none"
+                        )
+                        c10 = F.binary_cross_entropy_with_logits(
+                            aux_logit[:, 5], et[:, 1], reduction="none"
+                        )
+                        extra_l = F.smooth_l1_loss(aux_logit[:, 6], et[:, 2], reduction="none")
+                        rounds_l = F.smooth_l1_loss(aux_logit[:, 7], et[:, 3], reduction="none")
+                        margin_l = F.smooth_l1_loss(aux_logit[:, 8], et[:, 4], reduction="none")
+                        endless_loss = (
+                            (c9 + c10 + extra_l + rounds_l + margin_l) * emf
+                        ).sum() / den
+                    else:
+                        endless_loss = torch.zeros((), device=device)
+                else:
+                    endless_loss = torch.zeros((), device=device)
 
                 # [v3.1 · 自模仿 SIL] 回放「自己赢过的那一局」的动作：对赢局里的每一步做
                 # -logp(a) 加权（相当于二值优势的行为回归）；买「稀有中心」的步再额外加权
@@ -1069,23 +3479,65 @@ def ppo_update(
                     + cfg.vf_coef * v_loss
                     + cfg.aux_coef * aux_loss
                     + cfg.future_coef * future_loss
+                    + cfg.successor_future_coef * successor_loss
+                    + cfg.public_world_model_coef * world_model_loss
+                    + cfg.inverse_dynamics_coef * inverse_loss
+                    + cfg.logged_q_lambda_coef
+                    * (logged_q_loss + 0.1 * logged_q_v_loss)
+                    + cfg.rudder_credit_coef
+                    * (rudder_return_loss + rudder_alpha_loss)
+                    + cfg.temporal_cpc_coef * cpc_loss
+                    + cfg.quantile_risk_coef
+                    * (quantile_loss + 0.1 * quantile_baseline_loss)
+                    + cfg.hindsight_goal_coef * hindsight_loss
+                    + cfg.diffusion_refiner_coef * diffusion_refiner_loss
+                    + cfg.autoregressive_subset_coef
+                    * autoregressive_subset_loss
+                    + cfg.masked_entity_reconstruction_coef * mera_loss
+                    + cfg.option_critic_coef
+                    * (option_router_loss + option_termination_loss)
                     + cfg.money_coef * money_loss
                     + bc_coef * bc_loss
                     + cfg.ante_aux_coef * ante_loss
+                    + cfg.endless_aux_coef * endless_loss
                     + cfg.sil_coef * sil_loss
                     + cfg.cf_bc_coef * cf_bc_loss
                     + teacher_kl * teacher_loss
                     - rl_scale * ent_bonus
                 ) * weight
-                loss.backward()
+                if loss.requires_grad:
+                    loss.backward()
+                    mb_did_backward = True
 
                 mb_pg_sum += float(pg_loss.item()) * chunk_len
                 mb_vf_sum += float(v_loss.item()) * chunk_len
                 mb_aux_sum += float(aux_loss.item()) * chunk_len
                 mb_fut_sum += float(future_loss.item()) * chunk_len
+                mb_succ_sum += float(successor_loss.item()) * chunk_len
+                mb_world_sum += float(world_model_loss.item()) * chunk_len
+                mb_inverse_sum += float(inverse_loss.item()) * chunk_len
+                mb_inverse_acc_sum += inverse_acc_value * inverse_valid_count
+                mb_inverse_top5_sum += (
+                    inverse_top5_value * inverse_valid_count
+                )
+                mb_inverse_conf_sum += (
+                    inverse_conf_value * inverse_valid_count
+                )
+                mb_inverse_ent_sum += (
+                    inverse_entropy_value * inverse_valid_count
+                )
+                mb_inverse_u_cur_sum += (
+                    inverse_u_cur_norm * inverse_valid_count
+                )
+                mb_inverse_u_next_sum += (
+                    inverse_u_next_norm * inverse_valid_count
+                )
+                mb_inverse_valid_count += inverse_valid_count
+                mb_cpc_sum += float(cpc_loss.item()) * chunk_len
                 mb_money_sum += float(money_loss.item()) * chunk_len
                 mb_bc_sum += float(bc_loss.item()) * chunk_len
                 mb_ante_sum += float(ante_loss.item()) * chunk_len
+                mb_endless_sum += float(endless_loss.item()) * chunk_len
                 mb_sil_sum += float(sil_loss.item()) * chunk_len
                 mb_cf_sum += float(cf_bc_loss.item()) * chunk_len
                 mb_tkl_loss_sum += float(teacher_loss.item()) * chunk_len
@@ -1095,6 +3547,120 @@ def ppo_update(
                 if bool(mac.any()):
                     mb_mac_ent_sum += float(entropy[mac].sum().item())
                     mb_mac_cnt += int(mac.sum().item())
+                if temporal_next is not None:
+                    mb_temporal_norm_sum += (
+                        float(temporal_next.float().norm(dim=-1).mean().item())
+                        * chunk_len
+                    )
+                    mb_temporal_update_sum += (
+                        float(
+                            (temporal_next.float() - temporal_in.float())
+                            .norm(dim=-1)
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                    mb_temporal_saturation_sum += (
+                        float(
+                            (temporal_next.float().abs() > 0.9)
+                            .float()
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                    mb_temporal_retention_sum += (
+                        float(
+                            F.cosine_similarity(
+                                temporal_next.float(),
+                                temporal_in.float(),
+                                dim=-1,
+                                eps=1e-8,
+                            )
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                if selective_next is not None:
+                    mb_selective_norm_sum += (
+                        float(selective_next.float().norm(dim=-1).mean().item())
+                        * chunk_len
+                    )
+                    mb_selective_update_sum += (
+                        float(
+                            (selective_next.float() - selective_in.float())
+                            .norm(dim=-1)
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                    mb_selective_saturation_sum += (
+                        float(
+                            (selective_next.float().abs() > 8.0)
+                            .float()
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                    mb_selective_retention_sum += (
+                        float(
+                            F.cosine_similarity(
+                                selective_next.float(),
+                                selective_in.float(),
+                                dim=-1,
+                                eps=1e-8,
+                            )
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                if associative_next is not None:
+                    assoc_next_flat = associative_next.float().reshape(
+                        associative_next.shape[0], -1
+                    )
+                    assoc_prev_flat = associative_in.float().reshape(
+                        associative_in.shape[0], -1
+                    )
+                    mb_associative_norm_sum += (
+                        float(assoc_next_flat.norm(dim=-1).mean().item())
+                        * chunk_len
+                    )
+                    mb_associative_update_sum += (
+                        float(
+                            (assoc_next_flat - assoc_prev_flat)
+                            .norm(dim=-1)
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                    mb_associative_saturation_sum += (
+                        float(
+                            (assoc_next_flat.abs() > 8.0)
+                            .float()
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
+                    mb_associative_retention_sum += (
+                        float(
+                            F.cosine_similarity(
+                                assoc_next_flat,
+                                assoc_prev_flat,
+                                dim=-1,
+                                eps=1e-8,
+                            )
+                            .mean()
+                            .item()
+                        )
+                        * chunk_len
+                    )
 
             approx_kl = mb_kl_sum / mb_len
             # [v3] 早停阈值可调：异步 rollout 下的 1-update 滞后偶尔把 KL 顶过 1.5×target，
@@ -1113,18 +3679,88 @@ def ppo_update(
                 early_stopped = True
                 break
 
-            torch.nn.utils.clip_grad_norm_(raw_model.parameters(), cfg.max_grad_norm)
-            opt_muon.step()
-            opt_adam.step()
-            ema.update(raw_model)
+            if mb_did_backward:
+                torch.nn.utils.clip_grad_norm_(raw_model.parameters(), cfg.max_grad_norm)
+                opt_muon.step()
+                opt_adam.step()
+                ema.update(raw_model)
 
             pg_losses.append(mb_pg_sum / mb_len)
             v_losses.append(mb_vf_sum / mb_len)
             aux_losses.append(mb_aux_sum / mb_len)
             fut_losses.append(mb_fut_sum / mb_len)
+            succ_losses.append(mb_succ_sum / mb_len)
+            world_losses.append(mb_world_sum / mb_len)
+            inverse_losses.append(mb_inverse_sum / mb_len)
+            cpc_losses.append(mb_cpc_sum / mb_len)
+            quantile_losses.append(mb_quantile_sum / mb_len)
+            quantile_baseline_losses.append(mb_quantile_base_sum / mb_len)
+            quantile_cal_errors.append(mb_quantile_cal_sum / mb_len)
+            quantile_tail_widths.append(mb_quantile_width_sum / mb_len)
+            logged_q_losses.append(mb_logged_q_sum / mb_len)
+            logged_q_v_losses.append(mb_logged_q_v_sum / mb_len)
+            logged_q_adv_stds.append(mb_logged_q_adv_std_sum / mb_len)
+            logged_q_residual_means.append(mb_logged_q_res_mean_sum / mb_len)
+            logged_q_residual_abs.append(mb_logged_q_res_abs_sum / mb_len)
+            hindsight_losses.append(mb_hindsight_sum / mb_len)
+            hindsight_q_losses.append(mb_hindsight_q_sum / mb_len)
+            hindsight_v_losses.append(mb_hindsight_v_sum / mb_len)
+            diffusion_refiner_losses.append(mb_diffusion_sum / mb_len)
+            autoregressive_subset_losses.append(
+                mb_autoregressive_sum / mb_len
+            )
+            autoregressive_subset_size_entropies.append(
+                mb_autoregressive_size_entropy_sum / mb_len
+            )
+            autoregressive_subset_pointer_entropies.append(
+                mb_autoregressive_pointer_entropy_sum / mb_len
+            )
+            masked_entity_reconstruction_losses.append(
+                mb_mera_reconstruction_sum / mb_len
+            )
+            masked_entity_reconstruction_vicreg_losses.append(
+                mb_mera_vicreg_sum / mb_len
+            )
+            masked_entity_reconstruction_mask_fractions.append(
+                mb_mera_mask_fraction_sum / mb_len
+            )
+            masked_entity_reconstruction_hand_losses.append(
+                mb_mera_hand_loss_sum / mb_len
+            )
+            masked_entity_reconstruction_joker_losses.append(
+                mb_mera_joker_loss_sum / mb_len
+            )
+            masked_entity_reconstruction_other_losses.append(
+                mb_mera_other_loss_sum / mb_len
+            )
+            option_router_losses.append(mb_option_router_sum / mb_len)
+            option_termination_losses.append(mb_option_term_sum / mb_len)
+            option_termination_probs.append(mb_option_term_prob_sum / mb_len)
+            option_switch_rates.append(mb_option_switch_sum / mb_len)
+            if mb_cpc_count > 0.0:
+                cpc_accs.append(mb_cpc_acc_sum / mb_cpc_count)
+                cpc_pos_cos.append(mb_cpc_pos_sum / mb_cpc_count)
+            if mb_inverse_valid_count > 0.0:
+                inverse_accs.append(mb_inverse_acc_sum / mb_inverse_valid_count)
+                inverse_top5s.append(
+                    mb_inverse_top5_sum / mb_inverse_valid_count
+                )
+                inverse_confidences.append(
+                    mb_inverse_conf_sum / mb_inverse_valid_count
+                )
+                inverse_entropies.append(
+                    mb_inverse_ent_sum / mb_inverse_valid_count
+                )
+                inverse_u_cur_norms.append(
+                    mb_inverse_u_cur_sum / mb_inverse_valid_count
+                )
+                inverse_u_next_norms.append(
+                    mb_inverse_u_next_sum / mb_inverse_valid_count
+                )
             money_losses.append(mb_money_sum / mb_len)
             bc_losses.append(mb_bc_sum / mb_len)
             ante_losses.append(mb_ante_sum / mb_len)
+            endless_losses.append(mb_endless_sum / mb_len)
             sil_losses.append(mb_sil_sum / mb_len)
             cf_losses.append(mb_cf_sum / mb_len)
             tkl_losses.append(mb_tkl_loss_sum / mb_len)
@@ -1133,6 +3769,29 @@ def ppo_update(
             tkl_agree_sum += mb_agree_sum
             kls.append(approx_kl)
             clip_fracs.append(mb_clip_sum / mb_len)
+            if flat_temporal_mem is not None:
+                temporal_norms.append(mb_temporal_norm_sum / mb_len)
+                temporal_updates.append(mb_temporal_update_sum / mb_len)
+                temporal_saturations.append(mb_temporal_saturation_sum / mb_len)
+                temporal_retentions.append(mb_temporal_retention_sum / mb_len)
+            if flat_selective_ssm is not None:
+                selective_norms.append(mb_selective_norm_sum / mb_len)
+                selective_updates.append(mb_selective_update_sum / mb_len)
+                selective_saturations.append(
+                    mb_selective_saturation_sum / mb_len
+                )
+                selective_retentions.append(
+                    mb_selective_retention_sum / mb_len
+                )
+            if flat_associative is not None:
+                associative_norms.append(mb_associative_norm_sum / mb_len)
+                associative_updates.append(mb_associative_update_sum / mb_len)
+                associative_saturations.append(
+                    mb_associative_saturation_sum / mb_len
+                )
+                associative_retentions.append(
+                    mb_associative_retention_sum / mb_len
+                )
             if mb_tac_cnt > 0:
                 ent_tac_list.append(mb_tac_ent_sum / mb_tac_cnt)
             if mb_mac_cnt > 0:
@@ -1141,7 +3800,12 @@ def ppo_update(
         if early_stopped:
             break
 
-    return {
+    if cfg.logged_q_lambda_dim > 0:
+        raw_model.sync_logged_q_lambda_target(
+            cfg.logged_q_lambda_target_ema
+        )
+
+    result = {
         "pg_loss": float(np.mean(pg_losses)) if pg_losses else 0.0,
         "v_loss": float(np.mean(v_losses)) if v_losses else 0.0,
         "aux_loss": float(np.mean(aux_losses)) if aux_losses else 0.0,
@@ -1149,6 +3813,7 @@ def ppo_update(
         "money_loss": float(np.mean(money_losses)) if money_losses else 0.0,
         "bc_loss": float(np.mean(bc_losses)) if bc_losses else 0.0,
         "ante_loss": float(np.mean(ante_losses)) if ante_losses else 0.0,
+        "endless_loss": float(np.mean(endless_losses)) if endless_losses else 0.0,
         "sil_loss": float(np.mean(sil_losses)) if sil_losses else 0.0,
         "cf_bc_loss": float(np.mean(cf_losses)) if cf_losses else 0.0,
         # [v3.3 · 老师在线蒸馏] teacher_loss = KL(teacher‖student)（masked 动作分布）
@@ -1164,8 +3829,393 @@ def ppo_update(
         "ent_mac": float(np.mean(ent_mac_list)) if ent_mac_list else 0.0,
         "approx_kl": float(np.mean(kls)) if kls else 0.0,
         "clip_frac": float(np.mean(clip_fracs)) if clip_fracs else 0.0,
+        "successor_loss": float(np.mean(succ_losses)) if succ_losses else 0.0,
+        "world_model_loss": float(np.mean(world_losses)) if world_losses else 0.0,
+        "inverse_dynamics_loss": (
+            float(np.mean(inverse_losses)) if inverse_losses else 0.0
+        ),
+        "inverse_dynamics_acc": (
+            float(np.mean(inverse_accs)) if inverse_accs else 0.0
+        ),
+        "inverse_dynamics_top5": (
+            float(np.mean(inverse_top5s)) if inverse_top5s else 0.0
+        ),
+        "inverse_dynamics_confidence": (
+            float(np.mean(inverse_confidences))
+            if inverse_confidences
+            else 0.0
+        ),
+        "inverse_dynamics_entropy": (
+            float(np.mean(inverse_entropies)) if inverse_entropies else 0.0
+        ),
+        "inverse_dynamics_u_cur_norm": (
+            float(np.mean(inverse_u_cur_norms))
+            if inverse_u_cur_norms
+            else 0.0
+        ),
+        "inverse_dynamics_u_next_norm": (
+            float(np.mean(inverse_u_next_norms))
+            if inverse_u_next_norms
+            else 0.0
+        ),
+        "logged_q_lambda_loss": (
+            float(np.mean(logged_q_losses)) if logged_q_losses else 0.0
+        ),
+        "logged_q_lambda_baseline_loss": (
+            float(np.mean(logged_q_v_losses)) if logged_q_v_losses else 0.0
+        ),
+        "logged_q_lambda_target_mean": float(q_target_info["target_mean"]),
+        "logged_q_lambda_target_std": float(q_target_info["target_std"]),
+        "logged_q_lambda_target_clip_fraction": float(
+            q_target_info["target_clip_fraction"]
+        ),
+        "logged_q_lambda_target_valid_fraction": float(
+            q_target_info["target_valid_fraction"]
+        ),
+        "logged_q_lambda_ratio_mean": float(q_target_info["ratio_mean"]),
+        "logged_q_lambda_ratio_clipped_fraction": float(
+            q_target_info["ratio_clipped_fraction"]
+        ),
+        "logged_q_lambda_advantage_std": (
+            float(np.mean(logged_q_adv_stds)) if logged_q_adv_stds else 0.0
+        ),
+        "logged_q_lambda_residual_mean": (
+            float(np.mean(logged_q_residual_means))
+            if logged_q_residual_means
+            else 0.0
+        ),
+        "logged_q_lambda_residual_abs": (
+            float(np.mean(logged_q_residual_abs))
+            if logged_q_residual_abs
+            else 0.0
+        ),
+        "rudder_credit_alpha": (
+            float(
+                torch.tanh(raw_model.rudder_credit_alpha.detach().float())
+                .item()
+            )
+            if cfg.rudder_credit_dim > 0
+            else 0.0
+        ),
+        "rudder_credit_return_loss": (
+            float(np.mean(rudder_return_losses))
+            if rudder_return_losses
+            else 0.0
+        ),
+        "rudder_credit_alpha_loss": (
+            float(np.mean(rudder_alpha_losses))
+            if rudder_alpha_losses
+            else 0.0
+        ),
+        "rudder_credit_alpha_corr": (
+            float(np.mean(rudder_alpha_corrs))
+            if rudder_alpha_corrs
+            else 0.0
+        ),
+        "rudder_credit_contribution_abs": (
+            float(
+                buf.rudder_centered_contribution[
+                    buf.rudder_return_mask
+                ].abs().mean().item()
+            )
+            if cfg.rudder_credit_dim > 0
+            and bool(buf.rudder_return_mask.any())
+            else 0.0
+        ),
+        "rudder_credit_valid_fraction": (
+            float(buf.rudder_return_mask.float().mean().item())
+            if cfg.rudder_credit_dim > 0
+            else 0.0
+        ),
+        "rudder_credit_segment_count": (
+            float(
+                (
+                    buf.rudder_return_mask
+                    & build_rudder_credit_targets(
+                        buf.rewards,
+                        buf.dones,
+                        buf.world_model_valid,
+                        target_clip=float(cfg.rudder_credit_target_clip),
+                    )[2]
+                )
+                .sum()
+                .item()
+            )
+            if cfg.rudder_credit_dim > 0
+            else 0.0
+        ),
+        "quantile_risk_loss": (
+            float(np.mean(quantile_losses)) if quantile_losses else 0.0
+        ),
+        "quantile_risk_baseline_loss": (
+            float(np.mean(quantile_baseline_losses))
+            if quantile_baseline_losses
+            else 0.0
+        ),
+        "quantile_risk_cal_error": (
+            float(np.mean(quantile_cal_errors))
+            if quantile_cal_errors
+            else 0.0
+        ),
+        "quantile_risk_tail_width": (
+            float(np.mean(quantile_tail_widths))
+            if quantile_tail_widths
+            else 0.0
+        ),
+        "hindsight_loss": (
+            float(np.mean(hindsight_losses)) if hindsight_losses else 0.0
+        ),
+        "hindsight_q_loss": (
+            float(np.mean(hindsight_q_losses)) if hindsight_q_losses else 0.0
+        ),
+        "hindsight_v_loss": (
+            float(np.mean(hindsight_v_losses)) if hindsight_v_losses else 0.0
+        ),
+        "diffusion_refiner_loss": (
+            float(np.mean(diffusion_refiner_losses))
+            if diffusion_refiner_losses
+            else 0.0
+        ),
+        "autoregressive_subset_loss": (
+            float(np.mean(autoregressive_subset_losses))
+            if autoregressive_subset_losses
+            else 0.0
+        ),
+        "autoregressive_subset_size_entropy": (
+            float(np.mean(autoregressive_subset_size_entropies))
+            if autoregressive_subset_size_entropies
+            else 0.0
+        ),
+        "autoregressive_subset_pointer_entropy": (
+            float(np.mean(autoregressive_subset_pointer_entropies))
+            if autoregressive_subset_pointer_entropies
+            else 0.0
+        ),
+        "masked_entity_reconstruction_loss": (
+            float(np.mean(masked_entity_reconstruction_losses))
+            if masked_entity_reconstruction_losses
+            else 0.0
+        ),
+        "masked_entity_reconstruction_vicreg_loss": (
+            float(np.mean(masked_entity_reconstruction_vicreg_losses))
+            if masked_entity_reconstruction_vicreg_losses
+            else 0.0
+        ),
+        "masked_entity_reconstruction_mask_fraction": (
+            float(np.mean(masked_entity_reconstruction_mask_fractions))
+            if masked_entity_reconstruction_mask_fractions
+            else 0.0
+        ),
+        "masked_entity_reconstruction_hand_loss": (
+            float(np.mean(masked_entity_reconstruction_hand_losses))
+            if masked_entity_reconstruction_hand_losses
+            else 0.0
+        ),
+        "masked_entity_reconstruction_joker_loss": (
+            float(np.mean(masked_entity_reconstruction_joker_losses))
+            if masked_entity_reconstruction_joker_losses
+            else 0.0
+        ),
+        "masked_entity_reconstruction_other_loss": (
+            float(np.mean(masked_entity_reconstruction_other_losses))
+            if masked_entity_reconstruction_other_losses
+            else 0.0
+        ),
+        "option_router_loss": (
+            float(np.mean(option_router_losses))
+            if option_router_losses
+            else 0.0
+        ),
+        "option_termination_loss": (
+            float(np.mean(option_termination_losses))
+            if option_termination_losses
+            else 0.0
+        ),
+        "option_termination_prob": (
+            float(np.mean(option_termination_probs))
+            if option_termination_probs
+            else 0.0
+        ),
+        "option_switch_rate": (
+            float(np.mean(option_switch_rates))
+            if option_switch_rates
+            else 0.0
+        ),
+        "temporal_cpc_loss": float(np.mean(cpc_losses)) if cpc_losses else 0.0,
+        "temporal_cpc_acc": float(np.mean(cpc_accs)) if cpc_accs else 0.0,
+        "temporal_cpc_pos_cos": float(np.mean(cpc_pos_cos)) if cpc_pos_cos else 0.0,
+        "temporal_memory_norm": float(np.mean(temporal_norms)) if temporal_norms else 0.0,
+        "temporal_memory_update_norm": (
+            float(np.mean(temporal_updates)) if temporal_updates else 0.0
+        ),
+        "temporal_memory_saturation": (
+            float(np.mean(temporal_saturations)) if temporal_saturations else 0.0
+        ),
+        "temporal_memory_retention_cos": (
+            float(np.mean(temporal_retentions)) if temporal_retentions else 0.0
+        ),
+        "local_trajectory_out_l2": (
+            float(raw_model.local_trajectory_out.weight.detach().norm().item())
+            if cfg.local_trajectory_dim > 0
+            else 0.0
+        ),
+        "selective_ssm_norm": float(np.mean(selective_norms)) if selective_norms else 0.0,
+        "selective_ssm_update_norm": (
+            float(np.mean(selective_updates)) if selective_updates else 0.0
+        ),
+        "selective_ssm_saturation": (
+            float(np.mean(selective_saturations)) if selective_saturations else 0.0
+        ),
+        "selective_ssm_retention_cos": (
+            float(np.mean(selective_retentions)) if selective_retentions else 0.0
+        ),
+        "associative_memory_norm": (
+            float(np.mean(associative_norms)) if associative_norms else 0.0
+        ),
+        "associative_memory_update_norm": (
+            float(np.mean(associative_updates))
+            if associative_updates
+            else 0.0
+        ),
+        "associative_memory_saturation": (
+            float(np.mean(associative_saturations))
+            if associative_saturations
+            else 0.0
+        ),
+        "associative_memory_retention_cos": (
+            float(np.mean(associative_retentions))
+            if associative_retentions
+            else 0.0
+        ),
         "early_stop": 1.0 if early_stopped else 0.0,
     }
+    if succ_feature_batches:
+        feature_means = torch.stack(succ_feature_batches).mean(dim=0)
+        for name, value in zip(SUCCESSOR_FEATURE_NAMES, feature_means):
+            result[f"successor_feature_loss_{name}"] = float(value.item())
+    if world_feature_batches:
+        feature_means = torch.stack(world_feature_batches).mean(dim=0)
+        for name, value in zip(PUBLIC_WORLD_MODEL_FEATURE_NAMES, feature_means):
+            result[f"world_model_feature_loss_{name}"] = float(value.item())
+    if hindsight_brier_batches:
+        brier_means = torch.stack(hindsight_brier_batches).mean(dim=0)
+        pos_means = torch.stack(hindsight_pos_batches).mean(dim=0)
+        std_means = torch.stack(hindsight_adv_std_batches).mean(dim=0)
+        for goal, brier, pos, adv_std in zip(
+            HINDSIGHT_GOAL_VALUES, brier_means, pos_means, std_means
+        ):
+            tag = str(int(goal))
+            result[f"hindsight_brier_goal_{tag}"] = float(brier.item())
+            result[f"hindsight_pos_rate_goal_{tag}"] = float(pos.item())
+            result[f"hindsight_adv_std_goal_{tag}"] = float(adv_std.item())
+    utility = getattr(raw_model, "successor_future_play_utility", None)
+    if isinstance(utility, torch.Tensor):
+        result["successor_utility_l2"] = float(utility.detach().float().norm().item())
+        result["successor_bias_abs"] = float(
+            raw_model.successor_future_play_bias.detach().float().abs().item()
+        )
+    world_utility = getattr(raw_model, "public_world_model_utility", None)
+    if isinstance(world_utility, torch.Tensor):
+        result["world_model_utility_l2"] = float(
+            world_utility.detach().float().norm().item()
+        )
+        result["world_model_bias_abs"] = float(
+            raw_model.public_world_model_bias.detach().float().abs().item()
+        )
+    replanning_gate = getattr(
+        raw_model, "q_guided_replanning_gate", None
+    )
+    if isinstance(replanning_gate, torch.Tensor):
+        result["q_guided_replanning_gate"] = float(
+            torch.tanh(replanning_gate.detach().float()).item()
+        )
+        score_l2 = sum(
+            float(p.detach().float().norm().item())
+            for name, p in raw_model.named_parameters()
+            if name.startswith("q_guided_replanning_score.")
+        )
+        result["q_guided_replanning_score_l2"] = score_l2
+    cpc_out = getattr(raw_model, "temporal_cpc_out", None)
+    if isinstance(cpc_out, torch.nn.Linear):
+        result["temporal_cpc_out_l2"] = float(
+            cpc_out.weight.detach().float().norm().item()
+        )
+    inverse_gate = getattr(raw_model, "inverse_dynamics_gate", None)
+    if isinstance(inverse_gate, torch.Tensor):
+        result["inverse_dynamics_gate"] = float(
+            torch.tanh(inverse_gate.detach().float()).item()
+        )
+        result["inverse_dynamics_action_embed_l2"] = float(
+            raw_model.inverse_dynamics_action_proj.weight.detach()
+            .float()
+            .norm()
+            .item()
+        )
+        result["inverse_dynamics_inv_proj_l2"] = float(
+            raw_model.inverse_dynamics_inv_proj[0].weight.detach()
+            .float()
+            .norm()
+            .item()
+        )
+    logged_q_gate = getattr(raw_model, "logged_q_lambda_gate", None)
+    if isinstance(logged_q_gate, torch.Tensor):
+        result["logged_q_lambda_gate"] = float(
+            torch.tanh(logged_q_gate.detach().float()).item()
+        )
+        result["logged_q_lambda_out_l2"] = float(
+            raw_model.logged_q_lambda_q_head[-1]
+            .weight.detach().float().norm().item()
+        )
+        result["logged_q_lambda_v_l2"] = float(
+            raw_model.logged_q_lambda_v_head.weight.detach().float().norm().item()
+        )
+    quantile_gate = getattr(raw_model, "quantile_risk_gate", None)
+    if isinstance(quantile_gate, torch.Tensor):
+        result["quantile_risk_gate"] = float(
+            torch.tanh(quantile_gate.detach().float()).item()
+        )
+        result["quantile_risk_out_l2"] = float(
+            raw_model.quantile_risk_play_head[-1]
+            .weight.detach().float().norm().item()
+        )
+    assoc_lambda = getattr(
+        raw_model, "associative_delta_lambda_logit", None
+    )
+    if isinstance(assoc_lambda, torch.Tensor):
+        result["associative_memory_lambda_mean"] = float(
+            torch.sigmoid(assoc_lambda.detach().float()).mean().item()
+        )
+        assoc_out = getattr(raw_model, "associative_delta_out", None)
+        if isinstance(assoc_out, torch.nn.Linear):
+            result["associative_memory_out_l2"] = float(
+                assoc_out.weight.detach().float().norm().item()
+            )
+    hindsight_gate = getattr(raw_model, "hindsight_goal_gate", None)
+    if isinstance(hindsight_gate, torch.Tensor):
+        gate_values = torch.tanh(hindsight_gate.detach().float())
+        for goal, value in zip(HINDSIGHT_GOAL_VALUES, gate_values):
+            result[f"hindsight_goal_gate_{int(goal)}"] = float(value.item())
+        result["hindsight_goal_gate_l2"] = float(gate_values.norm().item())
+    diffusion_gate = getattr(raw_model, "diffusion_refiner_gate", None)
+    if isinstance(diffusion_gate, torch.Tensor):
+        result["diffusion_refiner_gate"] = float(
+            torch.tanh(diffusion_gate.detach().float()).mean().item()
+        )
+    autoregressive_gate = getattr(
+        raw_model, "autoregressive_subset_gate", None
+    )
+    if isinstance(autoregressive_gate, torch.Tensor):
+        result["autoregressive_subset_gate"] = float(
+            torch.tanh(autoregressive_gate.detach().float()).item()
+        )
+    mera_out = getattr(
+        raw_model, "masked_entity_reconstruction_policy_out", None
+    )
+    if isinstance(mera_out, torch.nn.Linear):
+        result["masked_entity_reconstruction_out_l2"] = float(
+            mera_out.weight.detach().float().norm().item()
+        )
+    return result
 
 
 def _value_range(cfg: Any) -> tuple[float, float]:
@@ -1179,15 +4229,324 @@ def _value_range(cfg: Any) -> tuple[float, float]:
     if cfg.reward_mode == "milestone_ante":
         # [v3] 更细里程碑：4.0 胜 + 24 盲(0.10/Boss 0.25) + 8 底注(0.12) = 8.56
         v_min, v_max = -0.5, 9.0
+        if cfg.endless_train and cfg.post_win_reward_coef > 0.0:
+            # [v4 fix] 无尽模式会把回报推过 9.0：打完 8 底注 ≈9.04，之后每清一个胜后底注
+            # 再 +≈0.73（盲/底注 milestone 0.57 + 分数余量 0.06 + 胜后奖励系数），
+            # 最多 (post_win_ante_cap - 8) 级 ⇒ cap=10 时上界 ≈10.5。
+            # 老代码值域仍写 9.0 ⇒ hl_gauss_probs 直接把目标 clamp 掉，值头学不到尾部。
+            v_max = max(
+                v_max,
+                # round(…, 6)：9.04 + 0.73*2 + 1.0 的浮点结果是 11.499999999999998，
+                # 直接写进 model_config 会让续训时 `{'value_max': (11.5, 11.499999999999998)}` 判不一致。
+                round(9.04 + _per_ante_reward(cfg) * max(0, int(cfg.post_win_ante_cap) - 8) + 1.0, 6),
+            )
     elif cfg.reward_mode == "milestone":
         v_min, v_max = -0.5, 8.2
     else:
         v_min, v_max = -0.2, 1.2
+    # 显式覆盖优先（NULL = 自动值）
+    if cfg.value_min is not None:
+        v_min = float(cfg.value_min)
+    if cfg.value_max is not None:
+        v_max = float(cfg.value_max)
     return float(v_min), float(v_max)
+
+
+def _per_ante_reward(cfg: Any) -> float:
+    """每多打一个底注大约多拿多少回报（milestone_ante + 胜后奖励），用于估算回报上界。
+
+    0.57 = 小盲 0.10 + 大盲 0.10 + Boss (0.10 + 0.15) + 过底注 0.12；
+    0.06 = 3 个盲注各 0.02 的分数余量（env 里 log2 项已 clamp 到 ≤1）；
+    再加胜后奖励 `post_win_reward_coef`（每级 +1×系数）。
+    """
+    return 0.57 + 0.06 + max(0.0, float(cfg.post_win_reward_coef))
+
+
+# [v4 · 冻结审计] `BalatroEntityNet` 里「只为某个损失/基线服务」的参数前缀；剩下的都算
+# 共享主干（embedding / blocks / norm / priv_proj / boss_emb …）。
+_OUTPUT_HEADS = (
+    "meta_head.",
+    "target_ctrl_head.",
+    "buy_shop_head.",
+    "voucher_head.",
+    "booster_head.",
+    "pack_head.",
+    "sell_joker_head.",
+    "consumable_head.",
+    "target_card_head.",
+    "swap_joker_head.",
+    "swap_hand_head.",
+    "v_tac_head.",
+    "v_mac_head.",
+    "aux_head.",
+    "future_play.",
+    "future_disc.",
+    "fut_",
+    "autoregressive_subset_",
+    "successor_future_",
+    "public_world_model_",
+    "q_guided_replanning_",
+    "inverse_dynamics_",
+    "logged_q_lambda_",
+    "quantile_risk_",
+    "play_sub_proj.",
+    "play_prev_proj.",
+    "play_cls_proj.",
+    "play_out.",
+    "play_attn_gate",
+    "disc_sub_proj.",
+    "disc_kept_proj.",
+    "disc_cls_proj.",
+    "disc_out.",
+    "disc_attn_gate",
+)
+
+
+def post_win_ante_gain(
+    last_ante: int, ante_now: int, won_reached: bool, ante_cap: int
+) -> tuple[int, int]:
+    """胜后（通关 ante 8 之后）奖励的级数，返回 `(级数, 新的 last_ante)`。
+
+    [v4 fix] `--post-win-ante-cap` 以前是个死参数（只在 TrainConfig 里定义、在 argparse
+    里传参，0 处使用）⇒ 胜后奖励会一路给到 ante 12、13… 现在它真的封顶：
+
+    - 只有已经通关（`won_reached`）之后才记胜后进度；通关那一下把 `last_ante` 归位到 9
+      （通关 = 过完 ante 8 的 Boss），免得把通关本身重复算成胜后进度。
+    - 只有 ante 上升、且 `ante_now <= cap + 1` 才给奖励 ⇒ `cap=10` 时最多两级
+      （进 ante 10 / 进 ante 11），与 aux 的 endless 标签 `min(2, ep_ante-9)` 对齐。
+    """
+    if won_reached and last_ante < 9:
+        last_ante = 9
+    gained = 0
+    if won_reached and ante_now > last_ante and ante_now <= int(ante_cap) + 1:
+        gained = min(2, ante_now - last_ante)
+    return gained, ante_now
+
+
+def frozen_loss_report(
+    cfg: Any, model: "torch.nn.Module", prefixes: tuple[str, ...]
+) -> list[str]:
+    """列出「系数非 0 但梯度无处可去」的损失项（v4 审计修复）。
+
+    只有 `--trainable-prefixes` 冻住一部分参数时才可能发生：v4 长链只训 7 个宏观动作头
+    时，`aux_coef / future_coef / money_coef / ante_aux_coef / endless_aux_coef` 与
+    `v_loss` 照样算得出数、照样写进 metrics.jsonl，但它们的参数（aux_head / fut_* /
+    v_tac_head / v_mac_head）和共享主干全被冻在初始值上 ⇒ 那些数只是噪声，模型并没有在
+    学「无尽价值 / 未来价值 / 胜率」这些目标。返回需要提示的条目（空列表 = 全部有效）。
+    """
+    names = [name for name, _ in model.named_parameters()]
+    trainable = {name for name in names if any(name.startswith(p) for p in prefixes)}
+    # 主干（非输出头）只要有一块是活的，任何损失都能顺梯度影响主干
+    backbone_live = any(n in trainable for n in names if not n.startswith(_OUTPUT_HEADS))
+
+    def _live(head_prefixes: tuple[str, ...]) -> bool:
+        if backbone_live:
+            return True
+        return any(n in trainable for n in names if n.startswith(head_prefixes))
+
+    inert: list[str] = []
+    for field, head_prefixes in (
+        ("aux_coef", ("aux_head.",)),
+        (
+            "future_coef",
+            (
+                "fut_",
+                "future_play.",
+                "future_disc.",
+                "successor_future_",
+                "public_world_model_",
+                "quantile_risk_",
+    "hindsight_goal_",
+            ),
+        ),
+        ("successor_future_coef", ("successor_future_",)),
+        ("public_world_model_coef", ("public_world_model_",)),
+        ("inverse_dynamics_coef", ("inverse_dynamics_",)),
+        ("logged_q_lambda_coef", ("logged_q_lambda_",)),
+        ("rudder_credit_coef", ("rudder_credit_",)),
+        ("temporal_cpc_coef", ("temporal_cpc_",)),
+        ("quantile_risk_coef", ("quantile_risk_",)),
+        ("hindsight_goal_coef", ("hindsight_goal_",)),
+        ("diffusion_refiner_coef", ("diffusion_refiner_",)),
+        ("option_critic_coef", ("option_critic_",)),
+        ("autoregressive_subset_coef", ("autoregressive_subset_",)),
+        (
+            "masked_entity_reconstruction_coef",
+            ("masked_entity_reconstruction_",),
+        ),
+        ("money_coef", ("aux_head.",)),
+        ("ante_aux_coef", ("aux_head.",)),
+        ("endless_aux_coef", ("aux_head.",)),
+    ):
+        coef = float(getattr(cfg, field, 0.0) or 0.0)
+        if coef > 0.0 and not _live(head_prefixes):
+            inert.append(f"{field}={coef:g}")
+    if not _live(("v_tac_head.", "v_mac_head.")):
+        inert.append("v_loss(v_tac/v_mac 冻结：优势仍用旧基线)")
+    return inert
 
 
 def train(cfg: TrainConfig) -> dict[str, float]:
     """Run the full Two-Timescale SMDP PPO training loop."""
+    if int(cfg.selective_ssm_memory_dim) < 0:
+        raise ValueError("selective_ssm_memory_dim must be non-negative")
+    if cfg.temporal_memory_dim > 0 and int(cfg.selective_ssm_memory_dim) > 0:
+        raise ValueError(
+            "temporal_memory_dim and selective_ssm_memory_dim are mutually exclusive"
+        )
+    if int(cfg.associative_delta_memory_dim) < 0:
+        raise ValueError("associative_delta_memory_dim must be non-negative")
+    if int(cfg.associative_delta_memory_dim) > 0 and (
+        cfg.temporal_memory_dim > 0 or int(cfg.selective_ssm_memory_dim) > 0
+    ):
+        raise ValueError(
+            "associative_delta_memory_dim is mutually exclusive with "
+            "temporal_memory_dim and selective_ssm_memory_dim"
+        )
+    if int(cfg.associative_delta_memory_dim) > 0 and cfg.async_rollout:
+        raise ValueError(
+            "associative delta memory requires synchronous rollout so every "
+            "stored pre-step matrix aligns with one behavior policy snapshot"
+        )
+    if int(cfg.selective_ssm_memory_dim) > 0 and cfg.async_rollout:
+        raise ValueError(
+            "selective SSM memory requires synchronous rollout so each stored "
+            "pre-step state aligns with one behavior policy snapshot"
+        )
+    if int(cfg.option_critic_options) not in (0, 4):
+        raise ValueError("option_critic_options must be 0 or 4")
+    if float(cfg.option_critic_coef) < 0.0:
+        raise ValueError("option_critic_coef must be non-negative")
+    if int(cfg.option_critic_options) > 0 and cfg.async_rollout:
+        raise ValueError(
+            "option critic requires synchronous rollout so the carried option "
+            "and router behavior log-prob stay aligned with one policy snapshot"
+        )
+    if cfg.temporal_memory_dim > 0 and cfg.async_rollout:
+        raise ValueError(
+            "temporal_memory currently requires synchronous rollout so the "
+            "per-environment pre-step state stays aligned with one policy snapshot"
+        )
+    if int(cfg.local_trajectory_dim) < 0:
+        raise ValueError("local_trajectory_dim must be non-negative")
+    if int(cfg.local_trajectory_dim) > 0 and cfg.async_rollout:
+        raise ValueError(
+            "local trajectory transformer requires synchronous rollout so "
+            "its behavior token window aligns with one policy snapshot"
+        )
+    if cfg.temporal_cpc_dim > 0 and cfg.async_rollout:
+        raise ValueError(
+            "temporal CPC requires synchronous rollout so every stored public "
+            "latent aligns with the same behavior policy snapshot"
+        )
+    if cfg.episodic_success_memory and cfg.async_rollout:
+        raise ValueError(
+            "episodic success memory requires synchronous rollout so saved "
+            "retrieval and the fixed bank snapshot share one behavior policy"
+        )
+    if cfg.hindsight_goal_dim > 0 and cfg.async_rollout:
+        raise ValueError(
+            "hindsight goal advantage requires synchronous rollout so completed "
+            "episode labels and behavior states share one policy snapshot"
+        )
+    if cfg.episodic_memory_top_k < 1:
+        raise ValueError("episodic_memory_top_k must be positive")
+    if cfg.episodic_memory_capacity < cfg.episodic_memory_top_k:
+        raise ValueError(
+            "episodic_memory_capacity must be at least episodic_memory_top_k"
+        )
+    if cfg.temporal_cpc_dim < 0:
+        raise ValueError("temporal_cpc_dim must be non-negative")
+    if cfg.temporal_cpc_horizon < 1:
+        raise ValueError("temporal_cpc_horizon must be positive")
+    if cfg.temporal_cpc_coef < 0.0:
+        raise ValueError("temporal_cpc_coef must be non-negative")
+    if cfg.quantile_risk_dim < 0:
+        raise ValueError("quantile_risk_dim must be non-negative")
+    if cfg.quantile_risk_coef < 0.0:
+        raise ValueError("quantile_risk_coef must be non-negative")
+    if int(cfg.masked_entity_reconstruction_dim) < 0:
+        raise ValueError(
+            "masked_entity_reconstruction_dim must be non-negative"
+        )
+    if int(cfg.masked_entity_reconstruction_heads) <= 0:
+        raise ValueError(
+            "masked_entity_reconstruction_heads must be positive"
+        )
+    if int(cfg.masked_entity_reconstruction_dim) > 0 and (
+        int(cfg.masked_entity_reconstruction_dim)
+        % int(cfg.masked_entity_reconstruction_heads)
+        != 0
+    ):
+        raise ValueError(
+            "masked_entity_reconstruction_heads must divide "
+            "masked_entity_reconstruction_dim"
+        )
+    if not 0.0 < float(cfg.masked_entity_reconstruction_ratio) < 1.0:
+        raise ValueError(
+            "masked_entity_reconstruction_ratio must be in (0, 1)"
+        )
+    if float(cfg.masked_entity_reconstruction_coef) < 0.0:
+        raise ValueError(
+            "masked_entity_reconstruction_coef must be non-negative"
+        )
+    if int(cfg.logged_q_lambda_dim) < 0:
+        raise ValueError("logged_q_lambda_dim must be non-negative")
+    if int(cfg.logged_q_lambda_dim) not in (0, 64):
+        raise ValueError("logged_q_lambda_dim must be 0 or the fixed 64")
+    if float(cfg.logged_q_lambda_coef) < 0.0:
+        raise ValueError("logged_q_lambda_coef must be non-negative")
+    if not (0.0 <= float(cfg.logged_q_lambda_trace) <= 1.0):
+        raise ValueError("logged_q_lambda_trace must be in [0, 1]")
+    if float(cfg.logged_q_lambda_ratio_clip) <= 0.0:
+        raise ValueError("logged_q_lambda_ratio_clip must be positive")
+    if float(cfg.logged_q_lambda_target_clip) <= 0.0:
+        raise ValueError("logged_q_lambda_target_clip must be positive")
+    if int(cfg.rudder_credit_dim) < 0:
+        raise ValueError("rudder_credit_dim must be non-negative")
+    if int(cfg.rudder_credit_dim) not in (0, 32):
+        raise ValueError("rudder_credit_dim must be 0 or the fixed 32")
+    if float(cfg.rudder_credit_coef) < 0.0:
+        raise ValueError("rudder_credit_coef must be non-negative")
+    if float(cfg.rudder_credit_target_clip) <= 0.0:
+        raise ValueError("rudder_credit_target_clip must be positive")
+    if float(cfg.rudder_credit_alpha_reg) < 0.0:
+        raise ValueError("rudder_credit_alpha_reg must be non-negative")
+    if not (0.0 <= float(cfg.logged_q_lambda_target_ema) <= 1.0):
+        raise ValueError("logged_q_lambda_target_ema must be in [0, 1]")
+    if cfg.logged_q_lambda_dim > 0 and cfg.async_rollout:
+        raise ValueError(
+            "logged Q(lambda) requires synchronous rollout so stored target "
+            "values align with one behavior snapshot"
+        )
+    if int(cfg.autoregressive_subset_dim) < 0:
+        raise ValueError("autoregressive_subset_dim must be non-negative")
+    if int(cfg.autoregressive_subset_dim) not in (0, 32):
+        raise ValueError("autoregressive_subset_dim must be 0 or the fixed 32")
+    if float(cfg.autoregressive_subset_coef) < 0.0:
+        raise ValueError("autoregressive_subset_coef must be non-negative")
+    if cfg.hindsight_goal_dim < 0:
+        raise ValueError("hindsight_goal_dim must be non-negative")
+    if cfg.hindsight_goal_coef < 0.0:
+        raise ValueError("hindsight_goal_coef must be non-negative")
+    if cfg.diffusion_refiner_dim < 0:
+        raise ValueError("diffusion_refiner_dim must be non-negative")
+    if cfg.diffusion_refiner_top_k < 2 or cfg.diffusion_refiner_top_k > NUM_SUBSETS:
+        raise ValueError("diffusion_refiner_top_k must be in [2, NUM_SUBSETS]")
+    if not 1 <= cfg.diffusion_refiner_steps <= HAND_WINDOW:
+        raise ValueError(
+            "diffusion_refiner_steps must be in [1, HAND_WINDOW]"
+        )
+    if cfg.diffusion_refiner_coef < 0.0:
+        raise ValueError("diffusion_refiner_coef must be non-negative")
+    if cfg.node_action_trees < 0:
+        raise ValueError("node_action_trees must be non-negative")
+    if cfg.node_action_trees not in (0, 8):
+        raise ValueError("node_action_trees must be 0 or the fixed 8")
+    if cfg.node_action_trees > 0 and cfg.node_action_depth != 4:
+        raise ValueError("node_action_depth must be the fixed 4")
+    if cfg.temporal_cpc_temperature <= 0.0:
+        raise ValueError("temporal_cpc_temperature must be positive")
     torch.manual_seed(cfg.seed)
     np.random.seed(cfg.seed)
     if torch.cuda.is_available():
@@ -1219,6 +4578,28 @@ def train(cfg: TrainConfig) -> dict[str, float]:
     (run_dir / "config.json").write_text(json.dumps(asdict(cfg), indent=2))
 
     v_min, v_max = _value_range(cfg)
+    # [v4 fix] 值域打一行日志：续训对不上 model_config 时能立刻看出来是哪边改了
+    print(
+        f"[value] HL-Gauss 值域=[{v_min:g}, {v_max:g}] "
+        f"(reward_mode={cfg.reward_mode}, endless={cfg.endless_train}, "
+        f"cap={cfg.post_win_ante_cap}, post_win_coef={cfg.post_win_reward_coef:g})",
+        flush=True,
+    )
+    if cfg.endless_train:
+        # [v4 fix] 无尽模式会把回报推过 HL-Gauss 值域上界（值域是 model_config 的一部分，
+        # 中途改会续训失败）。这里把估算上界打出来：9.04 = 8 底注(0.57+0.06 余量 ×8) 打满
+        # + 4.0 通关；每多打一个底注再多 ~0.63 + post_win_reward_coef。
+        _levels = max(0, int(cfg.post_win_ante_cap) - 8)
+        _bound = 9.04 + _per_ante_reward(cfg) * float(_levels)
+        if _bound > float(v_max) + 0.05:
+            print(
+                f"[v4 warn] endless 回报上界 ≈ {_bound:.2f} > 值域上界 {v_max:g}"
+                f"（cap={cfg.post_win_ante_cap} ⇒ 胜后最多 {_levels} 级）："
+                f"超出的目标会被 hl_gauss_probs clamp 掉，值头/aux 的尾部学不到。"
+                f"自动值域已经会覆盖这个上界；这行说明 --value-max 被显式设小了，"
+                f"或者你在续训一个老 model_config（值域不能中途改）。",
+                flush=True,
+            )
     mcfg = ModelConfig(
         d_model=cfg.d_model,
         n_layers=cfg.n_layers,
@@ -1227,10 +4608,212 @@ def train(cfg: TrainConfig) -> dict[str, float]:
         d_subset=cfg.d_subset,
         value_min=v_min,
         value_max=v_max,
+        # [v4 fix · warm start] None ⇒ 保持默认 64；显式给值就按它建（换值域时按 bin 宽不变算）
+        **({"num_value_bins": int(cfg.value_bins)} if cfg.value_bins else {}),
         pool_max=bool(cfg.pool_max),  # [v3.3] 结构开关（model_config 的一部分 ⇒ 中途不能改）
+        gated_set_statistics=bool(cfg.gated_set_statistics),
         sub_attn=bool(cfg.sub_attn),
+        sub_attn_learned_qkv=bool(cfg.sub_attn_learned_qkv),
+        sub_attn_slot_gates=bool(cfg.sub_attn_slot_gates),
+        sub_attn_post_fusion=bool(cfg.sub_attn_post_fusion),
+        sub_attn_dual_injection=bool(cfg.sub_attn_dual_injection),
+        sub_attn_learnable_temp=bool(cfg.sub_attn_learnable_temp),
+        lora_rank=int(cfg.lora_rank),
+        lora_alpha=float(cfg.lora_alpha),
+        lora_targets=str(cfg.lora_targets),
+        adapter_dim=int(cfg.adapter_dim),
+        adapter_targets=str(cfg.adapter_targets),
+        ia3_enabled=bool(cfg.ia3_enabled),
+        dora_rank=int(cfg.dora_rank),
+        dora_alpha=float(cfg.dora_alpha),
+        dora_targets=str(cfg.dora_targets),
+        gated_residual=bool(cfg.gated_residual),
+        gated_residual_targets=str(cfg.gated_residual_targets),
+        extra_zero_block=bool(cfg.extra_zero_block),
+        phase_residual_gating=bool(cfg.phase_residual_gating),
+        history_adapter_dim=int(cfg.history_adapter_dim),
+        candidate_attn_queries=int(cfg.candidate_attn_queries),
+        top_candidate_attn_k=int(cfg.top_candidate_attn_k),
+        pairwise_difference_dim=int(cfg.pairwise_difference_dim),
+        pairwise_difference_top_k=int(cfg.pairwise_difference_top_k),
+        shared_candidate_projection_dim=int(cfg.shared_candidate_projection_dim),
+        counterfactual_compare_dim=int(cfg.counterfactual_compare_dim),
+        counterfactual_future=bool(cfg.counterfactual_future),
+        candidate_isab_dim=int(cfg.candidate_isab_dim),
+        candidate_isab_inducing=int(cfg.candidate_isab_inducing),
+        slot_attention_slots=int(cfg.slot_attention_slots),
+        slot_attention_iterations=int(cfg.slot_attention_iterations),
+        play_recurrent_refine_dim=int(cfg.play_recurrent_refine_dim),
+        phase_mlp_expert_dim=int(cfg.phase_mlp_expert_dim),
+        phase_film_routes=int(cfg.phase_film_routes),
+        phase_film_trunk_dim=int(cfg.phase_film_trunk_dim),
+        mixture_of_depths=bool(cfg.mixture_of_depths),
+        mod_capacity=float(cfg.mod_capacity),
+        mod_max_skips=int(cfg.mod_max_skips),
+        phase_logit_residual_dim=int(cfg.phase_logit_residual_dim),
+        phase_head_lora_rank=int(cfg.phase_head_lora_rank),
+        phase_head_lora_alpha=float(cfg.phase_head_lora_alpha),
+        phase_critic_residual_dim=int(cfg.phase_critic_residual_dim),
+        card_subset_value_dim=int(cfg.card_subset_value_dim),
+        extra_parallel_attn_heads=int(cfg.extra_parallel_attn_heads),
+        attention_head_gate=bool(cfg.attention_head_gate),
+        hierarchical_family_gate=bool(cfg.hierarchical_family_gate),
+        availability_family_router=bool(cfg.availability_family_router),
+        family_evidence_router=bool(cfg.family_evidence_router),
+        family_entity_attn=bool(cfg.family_entity_attn),
+        card_role_head_dim=int(cfg.card_role_head_dim),
+        card_role_future_dim=int(cfg.card_role_future_dim),
+        play_card_joker_graph_dim=int(cfg.play_card_joker_graph_dim),
+        pointer_subset_dim=int(cfg.pointer_subset_dim),
+        subset_pair_interaction_dim=int(cfg.subset_pair_interaction_dim),
+        subset_hypergraph_dim=int(cfg.subset_hypergraph_dim),
+        play_preview_film_dim=int(cfg.play_preview_film_dim),
+        preview_threshold_utility_dim=int(cfg.preview_threshold_utility_dim),
+        public_risk_dueling_dim=int(cfg.public_risk_dueling_dim),
+        preview_moe_dim=int(cfg.preview_moe_dim),
+        successor_future_dim=int(cfg.successor_future_dim),
+        public_world_model_dim=int(cfg.public_world_model_dim),
+        q_guided_replanning_dim=int(cfg.q_guided_replanning_dim),
+        q_guided_replanning_horizon=int(cfg.q_guided_replanning_horizon),
+        q_guided_replanning_top_k=int(cfg.q_guided_replanning_top_k),
+        q_guided_replanning_temperature=float(
+            cfg.q_guided_replanning_temperature
+        ),
+        q_guided_replanning_gamma=float(cfg.q_guided_replanning_gamma),
+        inverse_dynamics_dim=int(cfg.inverse_dynamics_dim),
+        logged_q_lambda_dim=int(cfg.logged_q_lambda_dim),
+        rudder_credit_dim=int(cfg.rudder_credit_dim),
+        episodic_success_memory=bool(cfg.episodic_success_memory),
+        temporal_cpc_dim=int(cfg.temporal_cpc_dim),
+        quantile_risk_dim=int(cfg.quantile_risk_dim),
+        hindsight_goal_dim=int(cfg.hindsight_goal_dim),
+        diffusion_refiner_dim=int(cfg.diffusion_refiner_dim),
+        diffusion_refiner_top_k=int(cfg.diffusion_refiner_top_k),
+        diffusion_refiner_steps=int(cfg.diffusion_refiner_steps),
+        node_action_trees=int(cfg.node_action_trees),
+        node_action_depth=int(cfg.node_action_depth),
+        causal_subset_energy_dim=int(cfg.causal_subset_energy_dim),
+        autoregressive_subset_dim=int(cfg.autoregressive_subset_dim),
+        tt_subset_bond=int(cfg.tt_subset_bond),
+        loo_counterfactual_dim=int(cfg.loo_counterfactual_dim),
+        hyperbolic_geometry_dim=int(cfg.hyperbolic_geometry_dim),
+        task_hypernetwork_dim=int(cfg.task_hypernetwork_dim),
+        subset_cardinality_calibration=bool(cfg.subset_cardinality_calibration),
+        entity_pair_bias=bool(cfg.entity_pair_bias),
+        public_win_family_slope=bool(cfg.public_win_family_slope),
+        shared_ac_adapter_dim=int(cfg.shared_ac_adapter_dim),
+        hand_summary_dim=int(cfg.hand_summary_dim),
+        hand_summary_film=bool(cfg.hand_summary_film),
+        cross_layer_highway_dim=int(cfg.cross_layer_highway_dim),
+        cross_layer_memory_dim=int(cfg.cross_layer_memory_dim),
+        temporal_memory_dim=int(cfg.temporal_memory_dim),
+        selective_ssm_memory_dim=int(cfg.selective_ssm_memory_dim),
+        local_trajectory_dim=int(cfg.local_trajectory_dim),
+        local_trajectory_window=int(cfg.local_trajectory_window),
+        local_trajectory_heads=int(cfg.local_trajectory_heads),
+        local_trajectory_layers=int(cfg.local_trajectory_layers),
+        masked_entity_reconstruction_dim=int(
+            cfg.masked_entity_reconstruction_dim
+        ),
+        masked_entity_reconstruction_heads=int(
+            cfg.masked_entity_reconstruction_heads
+        ),
+        masked_entity_reconstruction_ratio=float(
+            cfg.masked_entity_reconstruction_ratio
+        ),
+        associative_delta_memory_dim=int(cfg.associative_delta_memory_dim),
+        option_critic_options=int(cfg.option_critic_options),
+        trunk_soft_moe_dim=int(cfg.trunk_soft_moe_dim),
+        swiglu_residual_dim=int(cfg.swiglu_residual_dim),
+        hyper_connection_streams=int(cfg.hyper_connection_streams),
+        raw_entity_pma_skip_dim=int(cfg.raw_entity_pma_skip_dim),
     )
     raw_model = BalatroEntityNet(mcfg).to(device)
+    if cfg.trainable_prefixes:
+        prefixes = tuple(
+            value.strip() for value in cfg.trainable_prefixes.split(",") if value.strip()
+        )
+        trainable_names = []
+        for name, parameter in raw_model.named_parameters():
+            enabled = any(name.startswith(prefix) for prefix in prefixes)
+            parameter.requires_grad_(enabled)
+            if enabled:
+                trainable_names.append(name)
+        if not trainable_names:
+            raise SystemExit(f"no parameters matched --trainable-prefixes {prefixes}")
+        print(
+            f"[freeze] trainable prefixes={prefixes} params={len(trainable_names)}",
+            flush=True,
+        )
+        # [v4 fix] 把「系数非 0 却通不到任何可训参数」的损失点名，别把它们的日志当学习信号
+        _inert = frozen_loss_report(cfg, raw_model, prefixes)
+        if _inert:
+            print(
+                "[freeze warn] 这些损失/基线在当前冻结下没有梯度（metrics 里只是噪声）："
+                + ", ".join(_inert)
+                + f"；想让它们真学起来，把对应前缀（如 aux_head.）加进 --trainable-prefixes",
+                flush=True,
+            )
+    elif cfg.lora_rank > 0:
+        # Local-only structural research: keep all pretrained parameters frozen
+        # and expose only the newly injected attention adapters to PPO.
+        trainable_names = []
+        for name, parameter in raw_model.named_parameters():
+            enabled = "lora_" in name or (
+                bool(cfg.gated_residual) and "residual_gate" in name
+            )
+            parameter.requires_grad_(enabled)
+            if enabled:
+                trainable_names.append(name)
+        print(
+            f"[lora] rank={cfg.lora_rank} alpha={cfg.lora_alpha:g} "
+            f"targets={cfg.lora_targets} trainable tensors={len(trainable_names)} "
+            f"params={sum(raw_model.get_parameter(name).numel() for name in trainable_names)}",
+            flush=True,
+        )
+    elif cfg.adapter_dim > 0:
+        # Local-only non-LoRA structural control: freeze every pretrained
+        # parameter and train only the sequential bottleneck adapters.
+        trainable_names = []
+        for name, parameter in raw_model.named_parameters():
+            enabled = "adapter_" in name
+            parameter.requires_grad_(enabled)
+            if enabled:
+                trainable_names.append(name)
+        print(
+            f"[adapter] dim={cfg.adapter_dim} targets={cfg.adapter_targets} "
+            f"trainable tensors={len(trainable_names)} "
+            f"params={sum(raw_model.get_parameter(name).numel() for name in trainable_names)}",
+            flush=True,
+        )
+    elif cfg.ia3_enabled:
+        # Local-only non-LoRA structural control: train only the activation
+        # rescaling vectors (K, V and feed-forward hidden units).
+        trainable_names = []
+        for name, parameter in raw_model.named_parameters():
+            enabled = "ia3_" in name
+            parameter.requires_grad_(enabled)
+            if enabled:
+                trainable_names.append(name)
+        print(
+            f"[ia3] trainable tensors={len(trainable_names)} "
+            f"params={sum(raw_model.get_parameter(name).numel() for name in trainable_names)}",
+            flush=True,
+        )
+    elif cfg.dora_rank > 0:
+        # Local-only DoRA control: train only magnitude and low-rank direction.
+        trainable_names = []
+        for name, parameter in raw_model.named_parameters():
+            enabled = "dora_" in name
+            parameter.requires_grad_(enabled)
+            if enabled:
+                trainable_names.append(name)
+        print(
+            f"[dora] rank={cfg.dora_rank} alpha={cfg.dora_alpha:g} "
+            f"targets={cfg.dora_targets} trainable tensors={len(trainable_names)} "
+            f"params={sum(raw_model.get_parameter(name).numel() for name in trainable_names)}",
+            flush=True,
+        )
     opt_muon, opt_adam = build_muon_adamw_optimizers(
         raw_model, lr_muon=cfg.lr_muon, lr_adam=cfg.lr_adam
     )
@@ -1364,15 +4947,52 @@ def train(cfg: TrainConfig) -> dict[str, float]:
         stakes=list(cfg.stakes),
         seed=cfg.seed,
         num_threads=cfg.num_threads,
-        max_steps=cfg.max_steps_per_ep,
         max_free_moves=cfg.max_free_moves,
         reward_mode=cfg.reward_mode,
         zero_previews=cfg.zero_previews,
         auto_reset=True,
+        endless=cfg.endless_train,
+        max_steps=10000 if cfg.endless_train else cfg.max_steps_per_ep,
         growth_shaping=cfg.growth_shaping,
         score_margin_coef=cfg.score_margin_coef,
     )
-    buf = RolloutBuffer(cfg.rollout_steps, cfg.num_envs, pin_memory=(device.type == "cuda"))
+    buf = RolloutBuffer(
+        cfg.rollout_steps,
+        cfg.num_envs,
+        pin_memory=(device.type == "cuda"),
+        temporal_memory_dim=cfg.temporal_memory_dim,
+        selective_ssm_memory_dim=cfg.selective_ssm_memory_dim,
+        associative_delta_memory_dim=cfg.associative_delta_memory_dim,
+        temporal_cpc_latent_dim=(
+            cfg.d_model
+            if (cfg.temporal_cpc_dim > 0 or cfg.inverse_dynamics_dim > 0)
+            else 0
+        ),
+        local_trajectory_latent_dim=(
+            cfg.d_model if cfg.local_trajectory_dim > 0 else 0
+        ),
+        episodic_memory_dim=(
+            int(cfg.d_subset) if cfg.episodic_success_memory else 0
+        ),
+        episodic_memory_top_k=(
+            cfg.episodic_memory_top_k if cfg.episodic_success_memory else 0
+        ),
+        logged_q_lambda_dim=cfg.logged_q_lambda_dim,
+    )
+    episodic_bank: EpisodicSuccessBank | None = None
+    if cfg.episodic_success_memory:
+        episodic_bank = EpisodicSuccessBank(
+            capacity=cfg.episodic_memory_capacity,
+            key_dim=int(cfg.d_subset),
+        )
+        if cfg.resume and "ckpt" in locals():
+            assert isinstance(ckpt, dict)
+            episodic_bank.load_payload(ckpt.get("episodic_success_bank"))
+        print(
+            f"[episodic] capacity={episodic_bank.capacity} top_k={cfg.episodic_memory_top_k} "
+            f"entries={episodic_bank.size} writes={episodic_bank.write_count}",
+            flush=True,
+        )
 
     bp_buf: BossPracticeBuffer | None = None
     if cfg.boss_practice_prob > 0.0 or cfg.retry_same_seed_prob > 0.0:
@@ -1393,6 +5013,10 @@ def train(cfg: TrainConfig) -> dict[str, float]:
     purchase_counts = PurchaseCounts()
     # [v3.1 · SIL / 长视野标签] 每个 env 当前这一局的起始 step（每个 update 开头清零）
     ep_start = np.zeros(cfg.num_envs, dtype=np.int32)
+    env_won_reached = np.zeros(cfg.num_envs, dtype=np.bool_)
+    env_win_round = np.zeros(cfg.num_envs, dtype=np.float32)
+    env_post_win_margin = np.zeros(cfg.num_envs, dtype=np.float32)
+    env_last_ante = np.ones(cfg.num_envs, dtype=np.int32)
     # [v3.1] 专职 reroll 练习：标记哪个 env 下一步是「能重掷 Boss」的决策点
     reroll_state = np.zeros(cfg.num_envs, dtype=bool)
     # [v3.1 · 第 5 次修订] 专职 env 的集合 + 「一直练」开关
@@ -1425,6 +5049,8 @@ def train(cfg: TrainConfig) -> dict[str, float]:
               f"（{cfg.combo_file}）→ 凑组合标签已接入", flush=True)
     bp_rng = np.random.default_rng(cfg.seed + 4242)
     env_practice_sid = np.zeros(cfg.num_envs, dtype=np.int64)
+    # Exclude synthetic practice/reroll trajectories from hindsight labels.
+    hindsight_synthetic_episode = np.zeros(cfg.num_envs, dtype=np.bool_)
 
     # [v2 · Phase 4a] 「失败就固定种子再多试几次」：每局开局留一份 run-start 快照，
     # 本局输掉时以一定概率回滚到同一局开局（同种子、同盲注顺序）再打一遍。
@@ -1457,6 +5083,29 @@ def train(cfg: TrainConfig) -> dict[str, float]:
             retry_left[i] = run_start_retries
             last_ante[i] = int(round(float(batch.global_feats[i, 8]) * 8.0)) or 1
     prev_phase = np.argmax(batch.global_feats[:, :7], axis=1).astype(np.int8)
+    temporal_memory = torch.zeros(
+        (cfg.num_envs, cfg.temporal_memory_dim),
+        dtype=torch.float32,
+        device=device,
+    )
+    selective_ssm_state = torch.zeros(
+        (cfg.num_envs, cfg.selective_ssm_memory_dim),
+        dtype=torch.float32,
+        device=device,
+    )
+    associative_memory_dim = int(cfg.associative_delta_memory_dim)
+    associative_memory = torch.zeros(
+        (
+            cfg.num_envs,
+            associative_memory_dim,
+            2 * associative_memory_dim,
+        ),
+        dtype=torch.float32,
+        device=device,
+    )
+    option_state = torch.full(
+        (cfg.num_envs,), -1, dtype=torch.long, device=device
+    )
     metrics_path = run_dir / "metrics.jsonl"
     steps_per_update = cfg.num_envs * cfg.rollout_steps
     # [断电可续补丁] 保存间隔体检：save_every 单位是「优化器更新次数」
@@ -1500,7 +5149,7 @@ def train(cfg: TrainConfig) -> dict[str, float]:
 
     def _collect(buf_in: Any, model_in: Any) -> dict:
         """[v3] 一次 rollout 采集（可放进后台线程跑，与 PPO 更新重叠）。"""
-        nonlocal batch, prev_phase
+        nonlocal batch, prev_phase, temporal_memory, selective_ssm_state, option_state
         ep_wins: list[float] = []
         ep_antes: list[float] = []
         ep_rounds: list[float] = []
@@ -1514,6 +5163,15 @@ def train(cfg: TrainConfig) -> dict[str, float]:
         _panics0 = int(getattr(env, "panic_count", 0))  # [v3.1] Rust panic 兜底计数
         ep_start[:] = 0  # [v3.1] 本 update 内每局的起始 step（给 SIL / 长视野标签用）
         reroll_state[:] = False  # [v3.1] 「下一步是能重掷 Boss 的决策点」的标记
+        won_reached = env_won_reached
+        win_round_at = env_win_round
+        post_win_margin = env_post_win_margin
+        last_ante = env_last_ante
+
+        episodic_bank_snapshot: tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None = None
+        if cfg.episodic_success_memory:
+            assert episodic_bank is not None
+            episodic_bank_snapshot = episodic_bank.snapshot(device)
 
         model_in.eval()
         with torch.inference_mode():
@@ -1529,6 +5187,10 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 buf_in.action_mask[t].copy_(torch.from_numpy(batch.action_mask))
                 buf_in.is_macro[t].copy_(torch.from_numpy(batch.is_macro))
                 buf_in.priv_feats[t].copy_(torch.from_numpy(batch.priv_feats))
+                buf_in.temporal_memory[t].copy_(temporal_memory.cpu())
+                buf_in.selective_ssm_memory[t].copy_(selective_ssm_state.cpu())
+                buf_in.associative_delta_memory[t].copy_(associative_memory.cpu())
+                buf_in.option_eligible[t].copy_((option_state >= 0).cpu())
 
                 g = buf_in.global_feats[t].to(device, non_blocking=True)
                 tv = buf_in.tok_valid[t].to(device, non_blocking=True)
@@ -1540,7 +5202,156 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 mk = buf_in.action_mask[t].to(device, non_blocking=True)
                 pf = buf_in.priv_feats[t].to(device, non_blocking=True)
 
-                logits, v_tac, v_mac, _, _, _, _ = model_in(g, tv, tk, tc, ts, tf, pr, mk, pf)
+                temporal_memory_next = None
+                selective_ssm_state_next = None
+                associative_memory_next = None
+                temporal_cpc_latent_next = None
+                option_selected_next = None
+                option_selected_mask_next = None
+                option_terminated_mask_next = None
+                option_router_logits_next = None
+                episodic_key_next = None
+                episodic_action_ids_next = None
+                episodic_weights_next = None
+                episodic_values_next = None
+                episodic_max_sim_next = None
+                logged_q_target_q_next = None
+                logged_q_target_v_next = None
+                local_trajectory_base_next = None
+                rollout_kwargs: dict[str, Any] = {}
+                if cfg.temporal_memory_dim > 0:
+                    rollout_kwargs["temporal_memory"] = temporal_memory
+                    rollout_kwargs["return_temporal_memory"] = True
+                if cfg.selective_ssm_memory_dim > 0:
+                    rollout_kwargs["selective_ssm_state"] = selective_ssm_state
+                    rollout_kwargs["return_selective_ssm_state"] = True
+                if cfg.associative_delta_memory_dim > 0:
+                    rollout_kwargs["associative_delta_memory"] = associative_memory
+                    rollout_kwargs["return_associative_delta_memory"] = True
+                if cfg.temporal_cpc_dim > 0 or cfg.inverse_dynamics_dim > 0:
+                    rollout_kwargs["return_temporal_cpc_latent"] = True
+                if cfg.option_critic_options > 0:
+                    rollout_kwargs["option_id"] = option_state
+                    rollout_kwargs["option_sample"] = True
+                    rollout_kwargs["return_option_critic"] = True
+                if cfg.episodic_success_memory:
+                    assert episodic_bank_snapshot is not None
+                    (
+                        rollout_kwargs["episodic_bank_keys"],
+                        rollout_kwargs["episodic_bank_actions"],
+                        rollout_kwargs["episodic_bank_values"],
+                    ) = episodic_bank_snapshot
+                    rollout_kwargs["episodic_top_k"] = cfg.episodic_memory_top_k
+                    rollout_kwargs["return_episodic_retrieval"] = True
+                if cfg.logged_q_lambda_dim > 0:
+                    rollout_kwargs["return_logged_q_lambda"] = True
+                if cfg.local_trajectory_dim > 0:
+                    flat_current = (
+                        torch.arange(cfg.num_envs, dtype=torch.long)
+                        + t * cfg.num_envs
+                    )
+                    rollout_kwargs.update(
+                        build_local_trajectory_windows(
+                            buf_in,
+                            flat_current,
+                            history_len=cfg.local_trajectory_window - 1,
+                            device=device,
+                        )
+                    )
+                    rollout_kwargs["return_local_trajectory_base"] = True
+                if rollout_kwargs:
+                    rollout_out = model_in(
+                        g, tv, tk, tc, ts, tf, pr, mk, pf, **rollout_kwargs
+                    )
+                    logits, v_tac, v_mac = rollout_out[:3]
+                    extra_index = 7
+                    if cfg.temporal_memory_dim > 0:
+                        temporal_memory_next = rollout_out[extra_index]
+                        extra_index += 1
+                    if cfg.selective_ssm_memory_dim > 0:
+                        selective_ssm_state_next = rollout_out[extra_index]
+                        extra_index += 1
+                    if cfg.associative_delta_memory_dim > 0:
+                        associative_memory_next = rollout_out[extra_index]
+                        extra_index += 1
+                    if cfg.temporal_cpc_dim > 0 or cfg.inverse_dynamics_dim > 0:
+                        temporal_cpc_latent_next = rollout_out[extra_index]
+                        extra_index += 1
+                    if cfg.episodic_success_memory:
+                        episodic_key_next = rollout_out[extra_index]
+                        episodic_action_ids_next = rollout_out[extra_index + 1]
+                        episodic_weights_next = rollout_out[extra_index + 2]
+                        episodic_values_next = rollout_out[extra_index + 3]
+                        episodic_max_sim_next = rollout_out[extra_index + 4]
+                        extra_index += 5
+                    if cfg.option_critic_options > 0:
+                        option_router_logits_next = rollout_out[extra_index]
+                        option_termination_logits_next = rollout_out[extra_index + 1]
+                        option_selected_next = rollout_out[extra_index + 2]
+                        option_selected_mask_next = rollout_out[extra_index + 3]
+                        option_terminated_mask_next = rollout_out[extra_index + 4]
+                        extra_index += 5
+                    if cfg.logged_q_lambda_dim > 0:
+                        # Q extras are appended after every pre-existing
+                        # structure: online Q/V, then target Q/V.
+                        _online_q_unused = rollout_out[extra_index]
+                        _online_v_unused = rollout_out[extra_index + 1]
+                        logged_q_target_q_next = rollout_out[extra_index + 2]
+                        logged_q_target_v_next = rollout_out[extra_index + 3]
+                        extra_index += 4
+                    if cfg.local_trajectory_dim > 0:
+                        local_trajectory_base_next = rollout_out[extra_index]
+                        extra_index += 1
+                else:
+                    logits, v_tac, v_mac, _, _, _, _ = model_in(
+                        g, tv, tk, tc, ts, tf, pr, mk, pf
+                    )
+                if temporal_cpc_latent_next is not None:
+                    buf_in.temporal_cpc_latent[t].copy_(
+                        temporal_cpc_latent_next.detach().cpu()
+                    )
+                if option_selected_next is not None:
+                    router_logp = F.log_softmax(
+                        option_router_logits_next.float(), dim=-1
+                    )
+                    chosen_logp = router_logp.gather(
+                        -1, option_selected_next.long().unsqueeze(-1)
+                    ).squeeze(-1)
+                    chosen_logp = torch.where(
+                        option_selected_mask_next.bool(),
+                        chosen_logp,
+                        torch.zeros_like(chosen_logp),
+                    )
+                    buf_in.option_id[t].copy_(option_selected_next.long().cpu())
+                    buf_in.option_selected[t].copy_(
+                        option_selected_mask_next.bool().cpu()
+                    )
+                    buf_in.option_terminated[t].copy_(
+                        option_terminated_mask_next.bool().cpu()
+                    )
+                    buf_in.option_router_log_probs[t].copy_(chosen_logp.cpu())
+                if episodic_key_next is not None:
+                    assert episodic_action_ids_next is not None
+                    assert episodic_weights_next is not None
+                    assert episodic_values_next is not None
+                    assert episodic_max_sim_next is not None
+                    buf_in.episodic_key[t].copy_(episodic_key_next.detach().cpu())
+                    buf_in.episodic_action_ids[t].copy_(
+                        episodic_action_ids_next.detach().cpu().to(torch.int16)
+                    )
+                    buf_in.episodic_weights[t].copy_(
+                        episodic_weights_next.detach().cpu()
+                    )
+                    buf_in.episodic_values[t].copy_(
+                        episodic_values_next.detach().cpu()
+                    )
+                    buf_in.episodic_max_sim[t].copy_(
+                        episodic_max_sim_next.detach().cpu()
+                    )
+                if local_trajectory_base_next is not None:
+                    buf_in.local_trajectory_latent[t].copy_(
+                        local_trajectory_base_next.detach().cpu()
+                    )
                 log_p = F.log_softmax(logits, dim=-1)
                 probs = log_p.exp()
                 act = torch.multinomial(probs, num_samples=1).squeeze(-1)
@@ -1576,6 +5387,30 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 reroll_state[:] = False  # 标记只管这一个决策点
 
                 buf_in.actions[t].copy_(act.cpu())
+                if (
+                    logged_q_target_q_next is not None
+                    and logged_q_target_v_next is not None
+                ):
+                    safe_act_q = act.clamp(0, 636)
+                    q_selected = logged_q_target_q_next.gather(
+                        -1, safe_act_q.unsqueeze(-1)
+                    ).squeeze(-1)
+                    legal_play_q = (
+                        (act >= 0)
+                        & (act < 637)
+                        & mk.gather(-1, safe_act_q.unsqueeze(-1)).squeeze(-1).bool()
+                    )
+                    q_selected = torch.where(
+                        legal_play_q,
+                        q_selected,
+                        logged_q_target_v_next,
+                    )
+                    buf_in.logged_q_lambda_target_value[t].copy_(
+                        q_selected.detach().cpu()
+                    )
+                    buf_in.logged_q_lambda_target_v[t].copy_(
+                        logged_q_target_v_next.detach().cpu()
+                    )
                 # [v3 · 模仿学习] 专家（攻略）标签：商店里出现名单上的小丑且买得起 → 该买它的那个动作
                 if (expert_ids or combo_partner) and global_step < cfg.expert_bc_steps:
                     buf_in.expert_act[t].copy_(
@@ -1590,14 +5425,79 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 # [v3.1 · 稀有动作探索] 数据驱动的新颖度奖励（买冷门中心才有）
                 _nbonus = purchase_counts.bonus(batch, _acts_t, cfg, global_step)
                 batch = env.step(_acts_t)
+                if cfg.endless_train:
+                    _ante_after = np.rint(batch.global_feats[:, 8] * 8.0).astype(np.int32)
+                    for _i in range(cfg.num_envs):
+                        if not won_reached[_i] and bool(batch.ep_won[_i]):
+                            won_reached[_i] = True
+                            win_round_at[_i] = float(batch.ep_rounds[_i])
+                        if won_reached[_i] and int(_ante_after[_i]) > 8:
+                            post_win_margin[_i] = max(
+                                post_win_margin[_i], float(batch.global_feats[_i, 16])
+                            )
                 done = batch.terminated | batch.truncated
+                if temporal_memory_next is not None:
+                    temporal_memory.copy_(
+                        _reset_temporal_memory_on_done(
+                            temporal_memory_next, done
+                        )
+                    )
+                if selective_ssm_state_next is not None:
+                    selective_ssm_state.copy_(
+                        _reset_temporal_memory_on_done(
+                            selective_ssm_state_next, done
+                        )
+                    )
+                if associative_memory_next is not None:
+                    associative_memory.copy_(
+                        _reset_associative_memory_on_done(
+                            associative_memory_next, done
+                        )
+                    )
+                if option_selected_next is not None:
+                    done_t = torch.from_numpy(done).to(device=device)
+                    option_state.copy_(
+                        torch.where(
+                            done_t,
+                            torch.full_like(option_selected_next, -1),
+                            option_selected_next.long(),
+                        )
+                    )
+                    done_cpu = torch.from_numpy(~done)
+                    buf_in.option_eligible[t].copy_(
+                        buf_in.option_eligible[t] & done_cpu
+                    )
                 _rew = batch.rewards
+                if cfg.endless_train and cfg.post_win_reward_coef > 0.0:
+                    _ante_now_r = np.rint(batch.global_feats[:, 8] * 8.0).astype(np.int32)
+                    for _i in range(cfg.num_envs):
+                        _gained_i, last_ante[_i] = post_win_ante_gain(
+                            int(last_ante[_i]),
+                            int(_ante_now_r[_i]),
+                            bool(won_reached[_i]),
+                            int(cfg.post_win_ante_cap),
+                        )
+                        if _gained_i:
+                            _rew[_i] = float(_rew[_i]) + cfg.post_win_reward_coef * float(_gained_i)
                 if _vbonus is not None:
                     _rew = _rew + _vbonus
                 if _nbonus is not None:
                     _rew = _rew + _nbonus
                 buf_in.rewards[t].copy_(torch.from_numpy(_rew))
                 buf_in.dones[t].copy_(torch.from_numpy(done))
+                # One-step world-model labels are valid only when the next
+                # observation will be the direct result of this action.  Done
+                # envs and non-done practice rewrites are masked below/in the
+                # reroll-practice branch before the next iteration stores t+1.
+                if (
+                    cfg.public_world_model_dim > 0
+                    or cfg.inverse_dynamics_dim > 0
+                    or cfg.local_trajectory_dim > 0
+                    or cfg.rudder_credit_dim > 0
+                ):
+                    buf_in.world_model_valid[t].copy_(
+                        torch.from_numpy(~done.astype(np.bool_))
+                    )
                 # [v2] 记录「本步结束的那一局是否赢」→ 供 outcome 辅助头当标签
                 buf_in.ep_outcome[t].copy_(
                     torch.from_numpy(
@@ -1630,7 +5530,31 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                             buf_in.ep_won_step[_s0:_s1, i] = _real_win
                             buf_in.ante_target[_s0:_s1, i] = float(batch.ep_ante[i]) / 8.0
                             buf_in.ante_mask[_s0:_s1, i] = True
+                            if sid_i == 0 and not bool(hindsight_synthetic_episode[i]):
+                                buf_in.hindsight_final_ante[_s0:_s1, i] = float(
+                                    batch.ep_ante[i]
+                                )
+                                buf_in.hindsight_mask[_s0:_s1, i] = True
+                            if cfg.endless_train:
+                                _ep_ante = int(round(float(batch.ep_ante[i])))
+                                _extra = max(0, min(2, _ep_ante - 9)) if won_i else 0
+                                _post_rounds = (
+                                    max(0.0, float(batch.ep_rounds[i]) - float(win_round_at[i]))
+                                    if won_i else 0.0
+                                )
+                                _post_margin = float(post_win_margin[i]) if won_i else 0.0
+                                buf_in.endless_target[_s0:_s1, i, 0] = float(won_i and _ep_ante >= 10)
+                                buf_in.endless_target[_s0:_s1, i, 1] = float(won_i and _ep_ante >= 11)
+                                buf_in.endless_target[_s0:_s1, i, 2] = float(_extra) / 2.0
+                                buf_in.endless_target[_s0:_s1, i, 3] = min(6.0, _post_rounds) / 6.0
+                                buf_in.endless_target[_s0:_s1, i, 4] = min(2.0, _post_margin) / 2.0
+                                buf_in.endless_mask[_s0:_s1, i] = True
                         ep_start[i] = _s1
+                        won_reached[i] = False
+                        win_round_at[i] = 0.0
+                        post_win_margin[i] = 0.0
+                        last_ante[i] = 1
+                        hindsight_synthetic_episode[i] = False
                         finished_was_practice = sid_i > 0
                         if sid_i > 0:
                             practice_wins.append(float(won_i))
@@ -1663,6 +5587,7 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                                 rseed = int(bp_rng.integers(1, 2**62))
                                 env.restore_and_encode(i, entry.snapshot_json, rseed)
                                 env_practice_sid[i] = entry.state_id
+                                hindsight_synthetic_episode[i] = True
                                 restored = True
                                 run_snap[i] = None
                                 ante_snap[i] = None
@@ -1698,6 +5623,7 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                                         _sid_new = 0
                                     env.restore_and_encode(i, _swapped, None)
                                     env_practice_sid[i] = _sid_new
+                                    hindsight_synthetic_episode[i] = True
                                     restored = True
                                     env_is_retry[i] = True
                                     ladder_budget[:, i] = 0
@@ -1731,6 +5657,7 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                                 )
                                 if new_snap is not None:
                                     env.restore_and_encode(i, new_snap, None)
+                                    hindsight_synthetic_episode[i] = True
                                     restored = True
                                     env_is_retry[i] = True
                                     reroll_practice_hits += 1
@@ -1884,6 +5811,17 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                                 continue
                             env.restore_and_encode(i, new_snap, None)
                             env_is_retry[i] = True
+                            temporal_memory[i].zero_()
+                            selective_ssm_state[i].zero_()
+                            associative_memory[i].zero_()
+                            option_state[i] = -1
+                            if (
+                                cfg.public_world_model_dim > 0
+                                or cfg.inverse_dynamics_dim > 0
+                                or cfg.local_trajectory_dim > 0
+                                or cfg.rudder_credit_dim > 0
+                            ):
+                                buf_in.world_model_valid[t, i] = False
                             reroll_practice_hits += 1
                             reroll_state[i] = True  # 下一步又是「能重掷」的决策点
                             bs_snap[i] = None
@@ -1939,6 +5877,18 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                     prev_phase = cur_phase
 
             # Bootstrap value at step T.
+            local_bootstrap_kwargs: dict[str, Any] = {}
+            if cfg.local_trajectory_dim > 0:
+                flat_after = (
+                    torch.arange(cfg.num_envs, dtype=torch.long)
+                    + cfg.rollout_steps * cfg.num_envs
+                )
+                local_bootstrap_kwargs = build_local_trajectory_windows(
+                    buf_in,
+                    flat_after,
+                    history_len=cfg.local_trajectory_window - 1,
+                    device=device,
+                )
             _, next_v_tac, next_v_mac, _, _, _, _ = model_in(
                 torch.from_numpy(batch.global_feats).to(device),
                 torch.from_numpy(batch.tok_valid).to(device),
@@ -1949,6 +5899,18 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 torch.from_numpy(batch.play_previews).to(device),
                 torch.from_numpy(batch.action_mask).to(device),
                 torch.from_numpy(batch.priv_feats).to(device),
+                temporal_memory=temporal_memory if cfg.temporal_memory_dim > 0 else None,
+                selective_ssm_state=(
+                    selective_ssm_state
+                    if cfg.selective_ssm_memory_dim > 0
+                    else None
+                ),
+                **local_bootstrap_kwargs,
+                associative_delta_memory=(
+                    associative_memory
+                    if cfg.associative_delta_memory_dim > 0
+                    else None
+                ),
             )
             next_v_tac_cpu = next_v_tac.cpu()
             next_v_mac_cpu = next_v_mac.cpu()
@@ -1974,7 +5936,29 @@ def train(cfg: TrainConfig) -> dict[str, float]:
     _roll_box: dict[str, Any] = {}
     _roll_err: list[BaseException] = []
     if cfg.async_rollout:
-        _roll_buf_next = RolloutBuffer(cfg.rollout_steps, cfg.num_envs, pin_memory=(device.type == "cuda"))
+        _roll_buf_next = RolloutBuffer(
+            cfg.rollout_steps,
+            cfg.num_envs,
+            pin_memory=(device.type == "cuda"),
+            temporal_memory_dim=cfg.temporal_memory_dim,
+            selective_ssm_memory_dim=cfg.selective_ssm_memory_dim,
+            associative_delta_memory_dim=cfg.associative_delta_memory_dim,
+            temporal_cpc_latent_dim=(
+                cfg.d_model
+                if (cfg.temporal_cpc_dim > 0 or cfg.inverse_dynamics_dim > 0)
+                else 0
+            ),
+            local_trajectory_latent_dim=(
+                cfg.d_model if cfg.local_trajectory_dim > 0 else 0
+            ),
+            episodic_memory_dim=(
+                int(cfg.d_subset) if cfg.episodic_success_memory else 0
+            ),
+            episodic_memory_top_k=(
+                cfg.episodic_memory_top_k if cfg.episodic_success_memory else 0
+            ),
+            logged_q_lambda_dim=cfg.logged_q_lambda_dim,
+        )
         # 权重装载必须落在**未被 torch.compile 包住**的模块上（否则 state_dict 多出 `_orig_mod.` 前缀）
         _roll_model_raw = copy.deepcopy(raw_model)
         _roll_model = torch.compile(_roll_model_raw) if cfg.compile else _roll_model_raw
@@ -2047,8 +6031,13 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 next_is_macro_cpu = _seg["next_is_macro_cpu"]
                 t_roll = time.perf_counter() - t_roll_start
 
+            gae_rewards = buf.rewards
+            if cfg.rudder_credit_dim > 0:
+                gae_rewards, _rudder_prepare_info = prepare_rudder_credit_rewards(
+                    model, buf, cfg, device
+                )
             advantages, returns = compute_two_timescale_gae(
-                buf.rewards,
+                gae_rewards,
                 buf.dones,
                 buf.is_macro,
                 buf.v_tac,
@@ -2082,6 +6071,24 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 _fut_m[: buf.t_steps - _H] = ~_done_win
             buf.fut_target.copy_(_fut_t)
             buf.fut_mask.copy_(_fut_m)
+            if cfg.successor_future_dim > 0:
+                _succ_t, _succ_m = build_successor_targets(
+                    returns,
+                    buf.rewards,
+                    buf.global_feats,
+                    buf.dones,
+                    _H,
+                )
+                buf.successor_target.copy_(_succ_t)
+                buf.successor_mask.copy_(_succ_m)
+            if cfg.public_world_model_dim > 0:
+                _world_t, _world_m = build_world_model_targets(
+                    buf.global_feats,
+                    buf.dones,
+                    buf.world_model_valid,
+                )
+                buf.world_model_target.copy_(_world_t)
+                buf.world_model_mask.copy_(_world_m)
             # [v3 · 金钱规划] aux 头第 3 个输出：预测 **12 步之后的钱**（dollars/25，取自 obs 特征
             # g[28]），用同一个窗口 mask。作用：逼 trunk 学会「花钱 → 未来钱变少 → 利息变少」的
             # 动力学，critic 才能把钱的影子价格估对（实测每 $1/底注 ≈ +2.8~3.3pp）。
@@ -2159,6 +6166,12 @@ def train(cfg: TrainConfig) -> dict[str, float]:
             )
             t_upd = time.perf_counter() - t_upd_start
 
+            episodic_writes = 0
+            if episodic_bank is not None:
+                # Write only after this update's PPO pass: its behavior retrieval
+                # came from the fixed pre-rollout bank and cannot see new wins.
+                episodic_writes = append_won_episodes_to_bank(buf, episodic_bank)
+
             global_step += steps_per_update
             update_idx += 1
             sps = steps_per_update / max(1e-6, t_roll + t_upd)
@@ -2194,6 +6207,13 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                 # [v3.1] 购买新颖度计数（看多少冷门道具被买到过）
                 **purchase_counts.stats(),
             }
+            if episodic_bank is not None:
+                rec["episodic_bank_size"] = float(episodic_bank.size)
+                rec["episodic_bank_writes"] = float(episodic_writes)
+                rec["episodic_bank_total_writes"] = float(episodic_bank.write_count)
+                rec["episodic_gate_l2"] = float(
+                    raw_model.episodic_success_gate[-1].weight.norm().item()
+                )
             if bp_buf is not None:
                 rec["practice_count"] = float(len(practice_wins))
                 rec["practice_win_rate"] = float(np.mean(practice_wins)) if practice_wins else 0.0
@@ -2209,6 +6229,11 @@ def train(cfg: TrainConfig) -> dict[str, float]:
 
             if not stop_requested and cfg.eval_every > 0 and update_idx % cfg.eval_every == 0:
                 eval_stake = cfg.eval_stake if cfg.eval_stake is not None else cfg.stakes[0]
+                episodic_eval_bank = (
+                    episodic_bank.snapshot(device)
+                    if episodic_bank is not None
+                    else None
+                )
                 if cfg.eval_all_decks and len(cfg.back_keys) > 1:
                     all_wins = 0
                     all_total = 0
@@ -2226,6 +6251,7 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                             num_threads=cfg.num_threads,
                             max_free_moves=cfg.max_free_moves,
                             zero_previews=cfg.zero_previews,
+                            episodic_bank=episodic_eval_bank,
                             device=device,
                         )
                         all_wins += ev_b.win_ci.wins
@@ -2254,6 +6280,7 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                         num_threads=cfg.num_threads,
                         max_free_moves=cfg.max_free_moves,
                         zero_previews=cfg.zero_previews,
+                        episodic_bank=episodic_eval_bank,
                         device=device,
                     )
                     eval_wr = ev.win_ci.rate
@@ -2288,7 +6315,12 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                         update_idx,
                         best_win_rate,
                         mcfg,
-                        extra=_ckpt_extra(best_eval_ante, evals_since_improve, lr_scale),
+                        extra=_ckpt_extra(
+                            best_eval_ante,
+                            evals_since_improve,
+                            lr_scale,
+                            episodic_bank=episodic_bank,
+                        ),
                     )
                 else:
                     evals_since_improve += 1
@@ -2321,7 +6353,12 @@ def train(cfg: TrainConfig) -> dict[str, float]:
                     update_idx,
                     best_win_rate,
                     mcfg,
-                    extra=_ckpt_extra(best_eval_ante, evals_since_improve, lr_scale),
+                    extra=_ckpt_extra(
+                        best_eval_ante,
+                        evals_since_improve,
+                        lr_scale,
+                        episodic_bank=episodic_bank,
+                    ),
                 )
 
             if cfg.log_every > 0 and update_idx % cfg.log_every == 0:
@@ -2374,7 +6411,12 @@ def train(cfg: TrainConfig) -> dict[str, float]:
             update_idx,
             best_win_rate,
             mcfg,
-            extra=_ckpt_extra(best_eval_ante, evals_since_improve, lr_scale),
+            extra=_ckpt_extra(
+                best_eval_ante,
+                evals_since_improve,
+                lr_scale,
+                episodic_bank=episodic_bank,
+            ),
         )
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
@@ -2388,12 +6430,18 @@ def _bak_path(path: Path) -> Path:
     return path.with_name(f"{path.stem}.bak{path.suffix}")
 
 
-def _ckpt_extra(best_eval_ante: float, evals_since_improve: int, lr_scale: float) -> dict[str, Any]:
+def _ckpt_extra(
+    best_eval_ante: float,
+    evals_since_improve: int,
+    lr_scale: float,
+    *,
+    episodic_bank: EpisodicSuccessBank | None = None,
+) -> dict[str, Any]:
     """[断电可续补丁] 额外持久化：plateau/eval 状态 + RNG 状态。
 
     没有这些，续训后无法复现、LR 会跳回满值、平局会被误判为 improved。
     """
-    return {
+    extra = {
         "best_eval_ante": best_eval_ante,
         "evals_since_improve": evals_since_improve,
         "lr_scale": lr_scale,
@@ -2401,6 +6449,8 @@ def _ckpt_extra(best_eval_ante: float, evals_since_improve: int, lr_scale: float
         "rng_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
         "rng_numpy": np.random.get_state(),
     }
+    extra.update(episodic_bank_extra(episodic_bank))
+    return extra
 
 
 def _restore_rng(ckpt: dict[str, Any]) -> None:
@@ -2478,6 +6528,98 @@ def _save_ckpt(
     _atomic_torch_save(payload, path)
 
 
+_ZERO_INIT_NUMERIC_UPGRADES = frozenset(
+    {
+        "candidate_attn_queries",
+        "shared_candidate_projection_dim",
+        "counterfactual_compare_dim",
+        "card_role_future_dim",
+        "play_card_joker_graph_dim",
+        "phase_film_routes",
+        "phase_logit_residual_dim",
+        "play_preview_film_dim",
+        "candidate_isab_dim",
+        "slot_attention_slots",
+        "play_recurrent_refine_dim",
+        "temporal_memory_dim",
+        "selective_ssm_memory_dim",
+        "local_trajectory_dim",
+        "associative_delta_memory_dim",
+        "option_critic_options",
+        "trunk_soft_moe_dim",
+        "swiglu_residual_dim",
+        "hyper_connection_streams",
+        "phase_film_trunk_dim",
+        "raw_entity_pma_skip_dim",
+        "preview_threshold_utility_dim",
+        "public_risk_dueling_dim",
+        "successor_future_dim",
+        "public_world_model_dim",
+        "q_guided_replanning_dim",
+        "inverse_dynamics_dim",
+        "logged_q_lambda_dim",
+        "rudder_credit_dim",
+        "temporal_cpc_dim",
+        "quantile_risk_dim",
+        "causal_subset_energy_dim",
+        "autoregressive_subset_dim",
+        "masked_entity_reconstruction_dim",
+        "tt_subset_bond",
+        "loo_counterfactual_dim",
+        "hyperbolic_geometry_dim",
+        "hindsight_goal_dim",
+        "diffusion_refiner_dim",
+        "node_action_trees",
+        "task_hypernetwork_dim",
+    }
+)
+_ZERO_INIT_BOOLEAN_UPGRADES = frozenset(
+    {
+        "family_evidence_router",
+        "counterfactual_future",
+        "mixture_of_depths",
+        "gated_set_statistics",
+        "episodic_success_memory",
+    }
+)
+
+
+def _zero_init_resume_upgrades(
+    saved_mcfg: dict[str, Any],
+    mcfg: ModelConfig,
+    mismatch: dict[str, tuple[Any, Any]],
+) -> dict[str, tuple[Any, Any]]:
+    """Allow only disabled -> enabled function-preserving local branches.
+
+    These branches create parameters absent from an older checkpoint and keep
+    their zero-output initialization in ``load_state_dict_compat``.  A saved
+    checkpoint that already enabled the branch (for example 2 -> 4 attention
+    queries) is deliberately not accepted by this helper: changing that shape
+    is not function preserving and must remain fail-closed.
+    """
+    upgraded: dict[str, tuple[Any, Any]] = {}
+    current = asdict(mcfg)
+    for key in list(mismatch):
+        saved = saved_mcfg.get(key)
+        new = current.get(key)
+        numeric_upgrade = (
+            key in _ZERO_INIT_NUMERIC_UPGRADES
+            and saved == 0
+            and isinstance(new, int)
+            and not isinstance(new, bool)
+            and new > 0
+        )
+        boolean_upgrade = (
+            key in _ZERO_INIT_BOOLEAN_UPGRADES
+            and saved is False
+            and new is True
+        )
+        if numeric_upgrade or boolean_upgrade:
+            upgraded[key] = (saved, new)
+            mismatch.pop(key, None)
+    return upgraded
+
+
 def _load_ckpt_with_fallback(
     path: Path, run_dir: Path, device: torch.device, mcfg: ModelConfig
 ) -> tuple[dict[str, Any], Path]:
@@ -2517,6 +6659,32 @@ def _load_ckpt_with_fallback(
             for k, v in asdict(mcfg).items()
             if saved_mcfg.get(k) not in (None, v)
         }
+        # Function-preserving subset-width expansion is an intentional local
+        # structural warm start (64 -> 128): load_state_dict_compat copies the
+        # old block and zero-pads every new input/output column.  All other
+        # model-config changes still fail closed.
+        saved_subset = saved_mcfg.get("d_subset")
+        if (
+            saved_subset is not None
+            and int(saved_subset) < int(mcfg.d_subset)
+        ):
+            mismatch.pop("d_subset", None)
+        # Existing checkpoint + zero-initialized subset-attention gates is
+        # also an intentional function-preserving warm start.
+        if saved_mcfg.get("sub_attn") is False and bool(mcfg.sub_attn):
+            mismatch.pop("sub_attn", None)
+        zero_init_upgrades = _zero_init_resume_upgrades(
+            saved_mcfg, mcfg, mismatch
+        )
+        if zero_init_upgrades:
+            print(
+                "[resume] 允许零初始化结构升级: "
+                + ", ".join(
+                    f"{k}:{old}->{new}"
+                    for k, (old, new) in sorted(zero_init_upgrades.items())
+                ),
+                flush=True,
+            )
         if mismatch:
             raise SystemExit(
                 f"[resume] 检查点 {cand} 的 model_config 与当前参数不一致: {mismatch}\n"
@@ -2592,6 +6760,7 @@ def main() -> None:
     p.add_argument("--ppo-epochs", type=int, default=2)
     p.add_argument("--d-model", type=int, default=256)
     p.add_argument("--n-layers", type=int, default=6)
+    p.add_argument("--d-subset", type=int, default=64)
     p.add_argument("--lr-muon", type=float, default=1.0e-3)
     p.add_argument("--lr-adam", type=float, default=5.0e-4)
     p.add_argument("--vf-coef", type=float, default=1.0)
@@ -2599,10 +6768,140 @@ def main() -> None:
     p.add_argument("--future-coef", type=float, default=0.05)  # [v2] future-readout 损失系数
     # [v3.3] future-readout 视界（步）。12 = 原值；调大 = 逐动作价值读数看得更远（更像 Q(s,a)）
     p.add_argument("--future-h", type=int, default=12)
+    p.add_argument("--successor-future-dim", type=int, default=0)
+    p.add_argument("--successor-future-coef", type=float, default=0.0)
+    p.add_argument("--public-world-model-dim", type=int, default=0)
+    p.add_argument("--public-world-model-coef", type=float, default=0.0)
+    p.add_argument("--q-guided-replanning-dim", type=int, default=0)
+    p.add_argument("--q-guided-replanning-horizon", type=int, default=3)
+    p.add_argument("--q-guided-replanning-top-k", type=int, default=16)
+    p.add_argument("--q-guided-replanning-temperature", type=float, default=1.0)
+    p.add_argument("--q-guided-replanning-gamma", type=float, default=0.8)
+    p.add_argument("--inverse-dynamics-dim", type=int, default=0)
+    p.add_argument("--inverse-dynamics-coef", type=float, default=0.0)
+    p.add_argument("--logged-q-lambda-dim", type=int, default=0)
+    p.add_argument("--logged-q-lambda-coef", type=float, default=0.0)
+    p.add_argument("--logged-q-lambda-trace", type=float, default=0.95)
+    p.add_argument("--logged-q-lambda-ratio-clip", type=float, default=1.0)
+    p.add_argument("--logged-q-lambda-target-clip", type=float, default=10.0)
+    p.add_argument("--logged-q-lambda-target-ema", type=float, default=0.9)
+    p.add_argument("--rudder-credit-dim", type=int, default=0)
+    p.add_argument("--rudder-credit-coef", type=float, default=0.0)
+    p.add_argument("--rudder-credit-target-clip", type=float, default=20.0)
+    p.add_argument("--rudder-credit-alpha-reg", type=float, default=0.1)
+    p.add_argument("--episodic-success-memory", action="store_true")
+    p.add_argument("--episodic-memory-top-k", type=int, default=8)
+    p.add_argument("--episodic-memory-capacity", type=int, default=2048)
+    p.add_argument("--temporal-cpc-dim", type=int, default=0)
+    p.add_argument("--temporal-cpc-horizon", type=int, default=12)
+    p.add_argument("--temporal-cpc-coef", type=float, default=0.0)
+    p.add_argument("--temporal-cpc-temperature", type=float, default=0.07)
+    p.add_argument("--quantile-risk-dim", type=int, default=0)
+    p.add_argument("--quantile-risk-coef", type=float, default=0.0)
+    p.add_argument("--hindsight-goal-dim", type=int, default=0)
+    p.add_argument("--hindsight-goal-coef", type=float, default=0.0)
+    p.add_argument("--diffusion-refiner-dim", type=int, default=0)
+    p.add_argument("--diffusion-refiner-top-k", type=int, default=32)
+    p.add_argument("--diffusion-refiner-steps", type=int, default=2)
+    p.add_argument("--diffusion-refiner-coef", type=float, default=0.0)
+    p.add_argument("--node-action-trees", type=int, default=0)
+    p.add_argument("--node-action-depth", type=int, default=4)
     # [v3.3] 结构：子集 mean+max 池化（零新增参数，但与 pool_max=False 的 ckpt 不通用）
     p.add_argument("--pool-max", action="store_true")
+    p.add_argument("--gated-set-statistics", action="store_true")
     # [v3.3] 结构：子集内小注意力（+2 个标量 gate 参数）
     p.add_argument("--sub-attn", action="store_true")
+    p.add_argument("--sub-attn-learned-qkv", action="store_true")
+    p.add_argument("--sub-attn-slot-gates", action="store_true")
+    p.add_argument("--sub-attn-post-fusion", action="store_true")
+    p.add_argument("--sub-attn-dual-injection", action="store_true")
+    p.add_argument("--sub-attn-learnable-temp", action="store_true")
+    # Local-only structural research: low-rank adapters on attention qkv/proj.
+    p.add_argument("--lora-rank", type=int, default=0)
+    p.add_argument("--lora-alpha", type=float, default=0.0)
+    p.add_argument("--lora-targets", default="qkv+proj")
+    p.add_argument("--adapter-dim", type=int, default=0)
+    p.add_argument("--adapter-targets", default="attn+mlp")
+    p.add_argument("--ia3", action="store_true")
+    p.add_argument("--dora-rank", type=int, default=0)
+    p.add_argument("--dora-alpha", type=float, default=0.0)
+    p.add_argument("--dora-targets", default="qkv+proj")
+    p.add_argument("--gated-residual", action="store_true")
+    p.add_argument("--gated-residual-targets", default="attn+mlp")
+    p.add_argument("--extra-zero-block", action="store_true")
+    p.add_argument("--phase-residual-gating", action="store_true")
+    p.add_argument("--history-adapter-dim", type=int, default=0)
+    p.add_argument("--candidate-attn-queries", type=int, default=0)
+    p.add_argument("--top-candidate-attn-k", type=int, default=0)
+    p.add_argument("--pairwise-difference-dim", type=int, default=0)
+    p.add_argument("--pairwise-difference-top-k", type=int, default=16)
+    p.add_argument("--shared-candidate-projection-dim", type=int, default=0)
+    p.add_argument("--counterfactual-compare-dim", type=int, default=0)
+    p.add_argument("--counterfactual-future", action="store_true")
+    p.add_argument("--candidate-isab-dim", type=int, default=0)
+    p.add_argument("--candidate-isab-inducing", type=int, default=8)
+    p.add_argument("--slot-attention-slots", type=int, default=0)
+    p.add_argument("--slot-attention-iterations", type=int, default=2)
+    p.add_argument("--play-recurrent-refine-dim", type=int, default=0)
+    p.add_argument("--phase-mlp-expert-dim", type=int, default=0)
+    p.add_argument("--phase-film-routes", type=int, default=0)
+    p.add_argument("--phase-film-trunk-dim", type=int, default=0)
+    p.add_argument("--mixture-of-depths", action="store_true")
+    p.add_argument("--mod-capacity", type=float, default=0.25)
+    p.add_argument("--mod-max-skips", type=int, default=1)
+    p.add_argument("--phase-logit-residual-dim", type=int, default=0)
+    p.add_argument("--phase-head-lora-rank", type=int, default=0)
+    p.add_argument("--phase-head-lora-alpha", type=float, default=0.0)
+    p.add_argument("--phase-critic-residual-dim", type=int, default=0)
+    p.add_argument("--card-subset-value-dim", type=int, default=0)
+    p.add_argument("--extra-parallel-attn-heads", type=int, default=0)
+    p.add_argument("--attention-head-gate", action="store_true")
+    p.add_argument("--hierarchical-family-gate", action="store_true")
+    p.add_argument("--availability-family-router", action="store_true")
+    p.add_argument("--family-evidence-router", action="store_true")
+    p.add_argument("--family-entity-attn", action="store_true")
+    p.add_argument("--card-role-head-dim", type=int, default=0)
+    p.add_argument("--card-role-future-dim", type=int, default=0)
+    p.add_argument("--play-card-joker-graph-dim", type=int, default=0)
+    p.add_argument("--pointer-subset-dim", type=int, default=0)
+    p.add_argument("--subset-pair-interaction-dim", type=int, default=0)
+    p.add_argument("--subset-hypergraph-dim", type=int, default=0)
+    p.add_argument("--play-preview-film-dim", type=int, default=0)
+    p.add_argument("--preview-threshold-utility-dim", type=int, default=0)
+    p.add_argument("--public-risk-dueling-dim", type=int, default=0)
+    p.add_argument("--preview-moe-dim", type=int, default=0)
+    p.add_argument("--causal-subset-energy-dim", type=int, default=0)
+    p.add_argument("--autoregressive-subset-dim", type=int, default=0)
+    p.add_argument("--autoregressive-subset-coef", type=float, default=0.0)
+    p.add_argument("--masked-entity-reconstruction-dim", type=int, default=0)
+    p.add_argument("--masked-entity-reconstruction-heads", type=int, default=4)
+    p.add_argument("--masked-entity-reconstruction-ratio", type=float, default=0.15)
+    p.add_argument("--masked-entity-reconstruction-coef", type=float, default=0.0)
+    p.add_argument("--tt-subset-bond", type=int, default=0)
+    p.add_argument("--loo-counterfactual-dim", type=int, default=0)
+    p.add_argument("--hyperbolic-geometry-dim", type=int, default=0)
+    p.add_argument("--task-hypernetwork-dim", type=int, default=0)
+    p.add_argument("--subset-cardinality-calibration", action="store_true")
+    p.add_argument("--entity-pair-bias", action="store_true")
+    p.add_argument("--public-win-family-slope", action="store_true")
+    p.add_argument("--shared-ac-adapter-dim", type=int, default=0)
+    p.add_argument("--hand-summary-dim", type=int, default=0)
+    p.add_argument("--hand-summary-film", action="store_true")
+    p.add_argument("--cross-layer-highway-dim", type=int, default=0)
+    p.add_argument("--cross-layer-memory-dim", type=int, default=0)
+    p.add_argument("--temporal-memory-dim", type=int, default=0)
+    p.add_argument("--selective-ssm-memory-dim", type=int, default=0)
+    p.add_argument("--local-trajectory-dim", type=int, default=0)
+    p.add_argument("--local-trajectory-window", type=int, default=8)
+    p.add_argument("--local-trajectory-heads", type=int, default=4)
+    p.add_argument("--local-trajectory-layers", type=int, default=2)
+    p.add_argument("--associative-delta-memory-dim", type=int, default=0)
+    p.add_argument("--option-critic-options", type=int, default=0)
+    p.add_argument("--option-critic-coef", type=float, default=0.0)
+    p.add_argument("--trunk-soft-moe-dim", type=int, default=0)
+    p.add_argument("--swiglu-residual-dim", type=int, default=0)
+    p.add_argument("--hyper-connection-streams", type=int, default=0)
+    p.add_argument("--raw-entity-pma-skip-dim", type=int, default=0)
     # [v3.3] 两时间尺度 GAE 的 λ（默认 0.95/0.95）。调高 λ_mac 能让终局 +4.0 回传到更早的购买
     p.add_argument("--lam-tac", type=float, default=0.95)
     p.add_argument("--lam-mac", type=float, default=0.95)
@@ -2626,6 +6925,14 @@ def main() -> None:
     p.add_argument("--ema-decay", type=float, default=0.995)
     p.add_argument("--reward-mode",
                    choices=("milestone", "milestone_ante", "win_only"), default="milestone")
+    p.add_argument("--endless-train", action="store_true")
+    p.add_argument("--post-win-ante-cap", type=int, default=10)
+    p.add_argument("--endless-aux-coef", type=float, default=0.0)
+    p.add_argument("--post-win-reward-coef", type=float, default=0.0)
+    # [v4 fix] HL-Gauss 值域覆盖（不给 = 按 reward_mode / endless 自动算）
+    p.add_argument("--value-min", type=float, default=None)
+    p.add_argument("--value-max", type=float, default=None)
+    p.add_argument("--value-bins", type=int, default=None)
     # [v3] 重掷 Boss 可达性：练习恢复里按概率构造「高致死 Boss + Director's Cut + $10」
     p.add_argument("--reroll-practice-prob", type=float, default=0.0)
     p.add_argument("--reroll-practice-envs", type=int, default=0)
@@ -2668,6 +6975,7 @@ def main() -> None:
     p.add_argument("--zero-previews", action="store_true")
     p.add_argument("--compile", action="store_true")
     p.add_argument("--async-rollout", action="store_true")
+    p.add_argument("--trainable-prefixes", type=str, default="")
     p.add_argument("--run-dir", default="runs/default")
     p.add_argument("--eval-every", type=int, default=20)
     p.add_argument("--eval-seeds", type=int, default=64)
@@ -2708,14 +7016,144 @@ def main() -> None:
         ppo_epochs=args.ppo_epochs,
         d_model=args.d_model,
         n_layers=args.n_layers,
+        d_subset=args.d_subset,
         lr_muon=args.lr_muon,
         lr_adam=args.lr_adam,
         vf_coef=args.vf_coef,
         aux_coef=args.aux_coef,
         future_coef=args.future_coef,
         future_h=args.future_h,
+        successor_future_dim=args.successor_future_dim,
+        successor_future_coef=args.successor_future_coef,
+        public_world_model_dim=args.public_world_model_dim,
+        public_world_model_coef=args.public_world_model_coef,
+        q_guided_replanning_dim=args.q_guided_replanning_dim,
+        q_guided_replanning_horizon=args.q_guided_replanning_horizon,
+        q_guided_replanning_top_k=args.q_guided_replanning_top_k,
+        q_guided_replanning_temperature=args.q_guided_replanning_temperature,
+        q_guided_replanning_gamma=args.q_guided_replanning_gamma,
+        inverse_dynamics_dim=args.inverse_dynamics_dim,
+        inverse_dynamics_coef=args.inverse_dynamics_coef,
+        logged_q_lambda_dim=args.logged_q_lambda_dim,
+        logged_q_lambda_coef=args.logged_q_lambda_coef,
+        logged_q_lambda_trace=args.logged_q_lambda_trace,
+        logged_q_lambda_ratio_clip=args.logged_q_lambda_ratio_clip,
+        logged_q_lambda_target_clip=args.logged_q_lambda_target_clip,
+        logged_q_lambda_target_ema=args.logged_q_lambda_target_ema,
+        rudder_credit_dim=args.rudder_credit_dim,
+        rudder_credit_coef=args.rudder_credit_coef,
+        rudder_credit_target_clip=args.rudder_credit_target_clip,
+        rudder_credit_alpha_reg=args.rudder_credit_alpha_reg,
+        episodic_success_memory=bool(args.episodic_success_memory),
+        episodic_memory_top_k=args.episodic_memory_top_k,
+        episodic_memory_capacity=args.episodic_memory_capacity,
+        temporal_cpc_dim=args.temporal_cpc_dim,
+        temporal_cpc_horizon=args.temporal_cpc_horizon,
+        temporal_cpc_coef=args.temporal_cpc_coef,
+        temporal_cpc_temperature=args.temporal_cpc_temperature,
+        quantile_risk_dim=args.quantile_risk_dim,
+        quantile_risk_coef=args.quantile_risk_coef,
+        hindsight_goal_dim=args.hindsight_goal_dim,
+        hindsight_goal_coef=args.hindsight_goal_coef,
+        diffusion_refiner_dim=args.diffusion_refiner_dim,
+        diffusion_refiner_top_k=args.diffusion_refiner_top_k,
+        diffusion_refiner_steps=args.diffusion_refiner_steps,
+        diffusion_refiner_coef=args.diffusion_refiner_coef,
+        node_action_trees=args.node_action_trees,
+        node_action_depth=args.node_action_depth,
         pool_max=bool(args.pool_max),
+        gated_set_statistics=bool(args.gated_set_statistics),
         sub_attn=bool(args.sub_attn),
+        sub_attn_learned_qkv=bool(args.sub_attn_learned_qkv),
+        sub_attn_slot_gates=bool(args.sub_attn_slot_gates),
+        sub_attn_post_fusion=bool(args.sub_attn_post_fusion),
+        sub_attn_dual_injection=bool(args.sub_attn_dual_injection),
+        sub_attn_learnable_temp=bool(args.sub_attn_learnable_temp),
+        lora_rank=args.lora_rank,
+        lora_alpha=args.lora_alpha,
+        lora_targets=args.lora_targets,
+        adapter_dim=args.adapter_dim,
+        adapter_targets=args.adapter_targets,
+        ia3_enabled=bool(args.ia3),
+        dora_rank=args.dora_rank,
+        dora_alpha=args.dora_alpha,
+        dora_targets=args.dora_targets,
+        gated_residual=bool(args.gated_residual),
+        gated_residual_targets=args.gated_residual_targets,
+        extra_zero_block=bool(args.extra_zero_block),
+        phase_residual_gating=bool(args.phase_residual_gating),
+        history_adapter_dim=args.history_adapter_dim,
+        candidate_attn_queries=args.candidate_attn_queries,
+        top_candidate_attn_k=args.top_candidate_attn_k,
+        pairwise_difference_dim=args.pairwise_difference_dim,
+        pairwise_difference_top_k=args.pairwise_difference_top_k,
+        shared_candidate_projection_dim=args.shared_candidate_projection_dim,
+        counterfactual_compare_dim=args.counterfactual_compare_dim,
+        counterfactual_future=bool(args.counterfactual_future),
+        candidate_isab_dim=args.candidate_isab_dim,
+        candidate_isab_inducing=args.candidate_isab_inducing,
+        slot_attention_slots=args.slot_attention_slots,
+        slot_attention_iterations=args.slot_attention_iterations,
+        play_recurrent_refine_dim=args.play_recurrent_refine_dim,
+        phase_mlp_expert_dim=args.phase_mlp_expert_dim,
+        phase_film_routes=args.phase_film_routes,
+        phase_film_trunk_dim=args.phase_film_trunk_dim,
+        mixture_of_depths=bool(args.mixture_of_depths),
+        mod_capacity=float(args.mod_capacity),
+        mod_max_skips=int(args.mod_max_skips),
+        phase_logit_residual_dim=args.phase_logit_residual_dim,
+        phase_head_lora_rank=args.phase_head_lora_rank,
+        phase_head_lora_alpha=args.phase_head_lora_alpha,
+        phase_critic_residual_dim=args.phase_critic_residual_dim,
+        card_subset_value_dim=args.card_subset_value_dim,
+        extra_parallel_attn_heads=args.extra_parallel_attn_heads,
+        attention_head_gate=bool(args.attention_head_gate),
+        hierarchical_family_gate=bool(args.hierarchical_family_gate),
+        availability_family_router=bool(args.availability_family_router),
+        family_evidence_router=bool(args.family_evidence_router),
+        family_entity_attn=bool(args.family_entity_attn),
+        card_role_head_dim=args.card_role_head_dim,
+        card_role_future_dim=args.card_role_future_dim,
+        play_card_joker_graph_dim=args.play_card_joker_graph_dim,
+        pointer_subset_dim=args.pointer_subset_dim,
+        subset_pair_interaction_dim=args.subset_pair_interaction_dim,
+        subset_hypergraph_dim=args.subset_hypergraph_dim,
+        play_preview_film_dim=args.play_preview_film_dim,
+        preview_threshold_utility_dim=args.preview_threshold_utility_dim,
+        public_risk_dueling_dim=args.public_risk_dueling_dim,
+        preview_moe_dim=args.preview_moe_dim,
+        causal_subset_energy_dim=args.causal_subset_energy_dim,
+        autoregressive_subset_dim=args.autoregressive_subset_dim,
+        autoregressive_subset_coef=args.autoregressive_subset_coef,
+        masked_entity_reconstruction_dim=args.masked_entity_reconstruction_dim,
+        masked_entity_reconstruction_heads=args.masked_entity_reconstruction_heads,
+        masked_entity_reconstruction_ratio=args.masked_entity_reconstruction_ratio,
+        masked_entity_reconstruction_coef=args.masked_entity_reconstruction_coef,
+        tt_subset_bond=args.tt_subset_bond,
+        loo_counterfactual_dim=args.loo_counterfactual_dim,
+        hyperbolic_geometry_dim=args.hyperbolic_geometry_dim,
+        task_hypernetwork_dim=args.task_hypernetwork_dim,
+        subset_cardinality_calibration=bool(args.subset_cardinality_calibration),
+        entity_pair_bias=bool(args.entity_pair_bias),
+        public_win_family_slope=bool(args.public_win_family_slope),
+        shared_ac_adapter_dim=args.shared_ac_adapter_dim,
+        hand_summary_dim=args.hand_summary_dim,
+        hand_summary_film=bool(args.hand_summary_film),
+        cross_layer_highway_dim=args.cross_layer_highway_dim,
+        cross_layer_memory_dim=args.cross_layer_memory_dim,
+        temporal_memory_dim=args.temporal_memory_dim,
+        selective_ssm_memory_dim=args.selective_ssm_memory_dim,
+        local_trajectory_dim=args.local_trajectory_dim,
+        local_trajectory_window=args.local_trajectory_window,
+        local_trajectory_heads=args.local_trajectory_heads,
+        local_trajectory_layers=args.local_trajectory_layers,
+        associative_delta_memory_dim=args.associative_delta_memory_dim,
+        option_critic_options=args.option_critic_options,
+        option_critic_coef=args.option_critic_coef,
+        trunk_soft_moe_dim=args.trunk_soft_moe_dim,
+        swiglu_residual_dim=args.swiglu_residual_dim,
+        hyper_connection_streams=args.hyper_connection_streams,
+        raw_entity_pma_skip_dim=args.raw_entity_pma_skip_dim,
         lam_tac=args.lam_tac,
         lam_mac=args.lam_mac,
         teacher_ckpt=args.teacher_ckpt,
@@ -2732,6 +7170,7 @@ def main() -> None:
         zero_previews=args.zero_previews,
         compile=args.compile,
         async_rollout=args.async_rollout,
+        trainable_prefixes=args.trainable_prefixes,
         run_dir=args.run_dir,
         eval_every=args.eval_every,
         eval_seeds=args.eval_seeds,
@@ -2769,6 +7208,13 @@ def main() -> None:
         cf_bc_coef=args.cf_bc_coef,
         sil_rarity_boost=args.sil_rarity_boost,
         ante_aux_coef=args.ante_aux_coef,
+        endless_train=args.endless_train,
+        post_win_ante_cap=args.post_win_ante_cap,
+        endless_aux_coef=args.endless_aux_coef,
+        post_win_reward_coef=args.post_win_reward_coef,
+        value_min=args.value_min,
+        value_max=args.value_max,
+        value_bins=args.value_bins,
         boss_swap_prob=args.boss_swap_prob,
         plr_temperature=args.plr_temperature,
         plr_staleness=args.plr_staleness,

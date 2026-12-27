@@ -1,4 +1,4 @@
-﻿"""Live Steam Balatro bridge (`BalatroBot` JSON-RPC + `jackdaw.bridge.LiveAdapter`).
+"""Live Steam Balatro bridge (`BalatroBot` JSON-RPC + `jackdaw.bridge.LiveAdapter`).
 
 Streams live actions from a trained :class:`~prnt.model.BalatroEntityNet`
 checkpoint (or a random baseline with ``--checkpoint none``) to a running Steam
@@ -39,8 +39,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
-import torch.nn.functional as F
 from jackdaw.bridge.backend import (
     DECK_FROM_BOT,
     STAKE_FROM_BOT,
@@ -80,7 +78,34 @@ from prnt.env import (
     StepBatch,
     load_subset_table,
 )
-from prnt.model import BalatroEntityNet, ModelConfig, load_state_dict_compat
+
+
+def _torch():
+    """延迟导入 torch。
+
+    助手打包成「不带 torch」的小包时（模型走 ONNX / onnxruntime），
+    `import prnt.live_steam` 不应该把 3GB 的 torch 拖进来 —— 所以这里按需导入。
+    训练/模拟器那边照旧用 torch。
+    """
+    import torch
+
+    return torch
+
+
+def _inference_mode(fn):
+    """`torch.inference_mode()` 的懒版本（没有 torch 时原样调用）。"""
+
+    def wrapper(*args, **kwargs):
+        try:
+            torch = _torch()
+        except Exception:  # noqa: BLE001
+            return fn(*args, **kwargs)
+        with torch.inference_mode():
+            return fn(*args, **kwargs)
+
+    wrapper.__name__ = getattr(fn, "__name__", "wrapper")
+    wrapper.__doc__ = getattr(fn, "__doc__", None)
+    return wrapper
 
 # ---------------------------------------------------------------------------
 # Fixed semantic action-space offsets matching crates/balatro-fast/src/constants.rs
@@ -646,6 +671,13 @@ def load_policy(
     if not path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {path}")
 
+    torch = _torch()  # 按需导入（不带 torch 的打包里，只有真要用 .pt 才会走到这儿）
+    from prnt.model import (  # noqa: PLC0415  同样按需导入
+        BalatroEntityNet,
+        ModelConfig,
+        load_state_dict_compat,
+    )
+
     dev = torch.device(device)
     ckpt = torch.load(path, map_location="cpu", weights_only=True)
 
@@ -686,7 +718,7 @@ def load_policy(
     return model, meta
 
 
-@torch.inference_mode()
+@_inference_mode
 def select_action(
     model: BalatroEntityNet | None,
     obs: dict[str, np.ndarray],
@@ -710,6 +742,8 @@ def select_action(
         top_ids = [chosen] + [int(x) for x in legal_ids if int(x) != chosen][: max(0, top_k - 1)]
         return chosen, [(aid, uniform_p) for aid in top_ids]
 
+    torch = _torch()
+    F = torch.nn.functional
     g = torch.from_numpy(obs["global_feats"][None]).to(device)
     tv = torch.from_numpy(obs["tok_valid"][None]).to(device)
     tk = torch.from_numpy(obs["tok_kind"][None]).to(device)
@@ -851,7 +885,7 @@ def play_live_game(
     back_key, bot_deck = normalize_deck(deck)
     stake_int, bot_stake = normalize_stake(stake)
     clean_seed = seed.strip() if isinstance(seed, str) and seed.strip() else None
-    dev = torch.device(device)
+    dev = _torch().device(device)
     t0 = time.monotonic()
 
     if attach:

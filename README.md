@@ -4,9 +4,25 @@
 网络就是 PRNT 的 Entity Transformer（4 层、d_model 256、~4.4M 参数），
 训练是双时间尺度 SMDP PPO（Muon + AdamW）+ EMA + HL-Gauss 双值头。
 
-> 本仓库**只含 v1 → v3.2 的代码、文档与诊断脚本**。
+> 本仓库含 v1 → v3.2 的代码、文档与诊断脚本，以及 **Balatro 助手**（`copilot/`，复用 v4 权重，
+> 见下面「附：Balatro 助手」）。
 > **不含**：权重（`.pt`，见 `models/README.md`）、训练产物（`runs/`、`logs/`，6.4 GB）、
-> v3.3 / v3.3d 的文档与结果、v4 的代码、以及任何内部/凭据信息（`.gitignore` 里逐条写着）。
+> v3.3 / v3.3d 的文档与结果、v4 训练链（`scratch_v4/`，另一个 agent 在跑）的代码、
+> 以及任何内部/凭据信息（`.gitignore` 里逐条写着）。
+
+---
+
+## 附：Balatro 助手（置顶小窗，v4 权重 · 一键包）
+
+> **下载**：[`BalatroAssistant.zip`](https://github.com/yizhikan/balatro-rl-dsh/releases)（74MB，解压 170MB）
+> **说明**：[`RELEASE_v0.1.0.md`](RELEASE_v0.1.0.md) ｜ **源码/原理**：[`copilot/README.md`](copilot/README.md)
+
+一个置顶小窗，在你打 Balatro 时实时给「下一步最佳行动」（也能点「一键接管」让它自己打）。
+用的是 **v4 全解冻低 LR 链 stage D 的 best EMA**（红牌组 · 金注 **31.5%（63/200）**，5,324,875 参数），
+模型走 **ONNX + onnxruntime（不带 torch）**，所以整个包解压 170MB / zip 74MB；
+mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `run.bat` 即可。
+
+![Balatro 助手小窗](docs/assistant_screenshot.png)
 
 ---
 

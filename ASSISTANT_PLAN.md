@@ -1,7 +1,17 @@
 # Balatro 辅助框（Copilot）设计方案
 
 > 目标：用训练好的模型 + BalatroBot，**在你自己打牌时给出下一步建议**（不是让 AI 替你打）。
-> 状态：**方案已定，尚未实现**。本文档记录设计、难点、工作量与前提。
+> 状态：**M1 + M2 已实现**（2026-12-25）：`copilot/`（`python -m copilot`）+ `scripts/run_copilot.bat`；
+> 显示层选的是**原生置顶小窗**（`copilot/ui_qt.py`，PySide6；`--web-port` 才额外开网页）。
+> 剩下 M3（游戏内叠加框）与打包分发（`scripts/build_copilot.ps1` 已写好、未跑过）。
+>
+> **2026-12-26 大改（v2）：废掉「影子锁步」，改成「每 tick 按玩家视野重建对局」**
+> 旧做法（同 seed 跑一局影子、每步反推用户点了什么）在商店 reroll / 开卡包 / 买券时必然 RNG 分叉，
+> 永远追不上。现在走 `copilot/live_view.py`（bot_view → `jackdaw.player_view/1`）+
+> `Game.from_player_view()`：看得见的字段全部来自实时 gamestate，看不见的（牌堆顺序 / RNG / 暗牌）用替身。
+> 于是**任何阶段**都能算建议（选盲注 / 出牌 / 结算 / 商店 / 卡包），不用从新开局 attach。
+> 中文名字（小丑/塔罗/星球/优惠券/盲注/牌型）取自游戏本体 `localization/zh_CN.lua`
+> （`scripts/gen_zh_names.py` → `copilot/names_zh.json`）。
 
 ---
 

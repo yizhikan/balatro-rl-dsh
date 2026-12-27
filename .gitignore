@@ -24,6 +24,10 @@ __pycache__/
 *.pyc
 *.pyd
 *.dll
+# 打包产物：dist\<Name>\ 是 170MB 的二进制，build\ 是中间产物，*.spec 是 PyInstaller 生成的
+dist/
+build/
+*.spec
 .pytest_cache/
 **/.pytest_cache/
 external/PRNT/target/
@@ -42,6 +46,8 @@ V33D_DISTILL_PLAN.md
 .secrets/
 HANDOFF.md
 RL_THREAD_TRANSCRIPT.md
+# `github/` = 从 GitHub 下载下来的仓库副本（598 文件，11MB），别当成源码提交上去
+github/
 scratch_probe/codex_*.py
 scratch_probe/_rl_items_sample.json
 scratch_probe/v33d_probe/
