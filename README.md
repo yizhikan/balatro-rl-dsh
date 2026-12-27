@@ -1,13 +1,18 @@
-# Balatro-RL（v1 → v3.2）
+# Balatro-RL（v1 → v3.2）+ **v4 策略** + Balatro 助手
 
-用强化学习让 AI 打 Balatro（小红牌组 / 金注 = stake 8）。纯 RL、**不用搜索**、**不写死规则表** ——
-网络就是 PRNT 的 Entity Transformer（4 层、d_model 256、~4.4M 参数），
-训练是双时间尺度 SMDP PPO（Muon + AdamW）+ EMA + HL-Gauss 双值头。
+用强化学习让 AI 打 Balatro（红牌组 / 金注 = stake 8）。纯 RL、**不用搜索**、**不写死规则表** ——
+网络就是 PRNT 的 Entity Transformer（4 层、d_model 256；v3.2 约 4.4M 参数，
+**v4 的 81 值分箱版 5,324,875 参数**），训练是双时间尺度 SMDP PPO（Muon + AdamW）+ EMA + HL-Gauss 双值头。
 
-> 本仓库含 v1 → v3.2 的代码、文档与诊断脚本，以及 **Balatro 助手**（`copilot/`，复用 v4 权重，
+> **本仓库现在最好的成绩是 v4**：`v4 全解冻低 LR 链` 的 **stage D best EMA**，
+> 红牌组 · 金注 **31.5%（63/200，95%CI 25.5–38.2%）**。
+> 口径 = **打赢第 8 面（底注 8）Boss 才算通关、赢了就停不进无尽**（贪心、隐藏牌 mask、固定种子面板），
+> 而且是**修好 `won` 判定之后**量的（见「⚠️ 口径问题」）。这个权重就是「Balatro 助手」的默认权重。
+>
+> 本仓库含 v1 → v3.2 的代码、文档与诊断脚本，以及 **Balatro 助手**（`copilot/`，用 v4 权重，
 > 见下面「附：Balatro 助手」）。
 > **不含**：权重（`.pt`，见 `models/README.md`）、训练产物（`runs/`、`logs/`，6.4 GB）、
-> v3.3 / v3.3d 的文档与结果、v4 训练链（`scratch_v4/`，另一个 agent 在跑）的代码、
+> v3.3 / v3.3d 的文档与结果、v4 训练链（`scratch_v4/`，在租用机上跑）的代码、
 > 以及任何内部/凭据信息（`.gitignore` 里逐条写着）。
 
 ---
@@ -28,8 +33,12 @@ mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `
 
 ## 结果一览
 
-评测协议固定（与 PRNT README 同一套）：`DEV-500` / `FINAL-3000` 固定种子面板，
-**贪心 argmax**，EMA 权重。金注 = stake 8，红牌组 = `b_red`。
+评测协议固定（与 PRNT README 同一套，和 barlo 也一样）：`DEV-500` / `FINAL-3000` 固定种子面板，
+**贪心 argmax**、**无搜索**、**隐藏牌 mask**（只看玩家看得见的）、EMA 权重。
+金注 = stake 8，红牌组 = `b_red`。
+
+**这里的「胜率」= 通关率 = 打赢第 8 面（底注 8）Boss 的比例**：打赢就停、不进无尽模式
+（英文口径就是 *stop at the ante-8 win* / *endless_ante=8*）；**不是**「打到第 8 面之前」的进度。
 
 | 版本 | 训练量 | 白注 | 金注（全 15 牌组 FINAL-3000） | `b_red` 金注 |
 |---|---|---:|---:|---:|
@@ -37,18 +46,34 @@ mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `
 | **v2** | 320M 步（`b_red` 单牌组，6 层） | 91.0% | — | 11.5%（400 局） |
 | **v3** | 1.3B 配方（跑了大半） | — | — | 11.0%（S6，DEV-200） |
 | **v3.2** | 780M / 1.3B（S7 停在 60%） | — | **16.5%**（3000 局，306.7M 步的 ckpt） | **25.0%**（S6 best）→ **28.5%**（S7 best） |
+| **v4**（当前最好） | 1.09B 步（**全解冻低 LR 链 A→D**，6 段里的第 4 段） | — | — | **31.5%**（D best / DEV-500 **200 局**，均值 25.3%） |
 
-对照公开基线（[PRNT](https://github.com/njiedev/PRNT)）：金注 17.7% ± 1.4%（3000 局）、
-白注 92.9% ± 1.3%；`b_red` 单牌组金注 14.0%。
-我们 v3.2 的 `b_red` 是 **18.5%**（200 局）对 PRNT 的 14.0% ——单牌组超过，全牌组平均还差 ~1pp。
+对照公开基线：
+- [PRNT](https://github.com/njiedev/PRNT)：金注 17.7% ± 1.4%（3000 局）、白注 92.9% ± 1.3%；`b_red` 单牌组金注 14.0%。
+  我们 v3.2 的 `b_red` 是 **18.5%**（200 局）对 PRNT 的 14.0% ——单牌组超过，全牌组平均还差 ~1pp。
+- [barlo v2](https://github.com/nickzltk/barlo)（同口径：贪心 / 无搜索 / 隐藏牌 mask / **停在 ante-8 通关**）：
+  红牌组 · 金注 **37.4%（187/500）与 35.0%（350/1000）**，15 牌组平均 37.4%（2808/7500）。
+  ⇒ 我们 v4 stage D 的 31.5% 还差 **4–6 个点**。
 
 另外：v3.2 在 `DEV-200` 上的金注曲线是
 `… 6.5 → 7.5 → 8.5 → 10.5 → 13 → 16 → 20 → 24 → 25 → 28.5%`（S4→S7，S4 收尾才 7.0%）。
 S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
 
-### ⚠️ 一个必须说明的口径问题（`won` 判定）
+**v4（当前最好，也是「Balatro 助手」的默认权重）**
 
-**上面所有金注胜率都偏高了一点**：`jackdaw-core` 照搬了原版 Balatro Lua 的语义
+- 配方：`runs/v4/v40_unfrozen_lowlr_chain_new1p3b` —— A→F 六段串联、**全网络解冻**、
+  LR `3.125e-5 / 3.125e-5 → 7.8125e-6`、每段 `--resume` 取上段 `best.pt`；`b_red` 单牌组，
+  `--stakes` 从 1 一路爬到全金注，**81 个价值分箱**（值域 [-0.5, 11.5]）、5,324,875 参数
+- 各段进展（每段 `DEV-500` 200 局，贪心）：A 15.3%（最好 18.0%）→ B 18.2%（22.0%）→
+  C 22.3%（26.0%）→ **D 25.3%（最好 31.5%，63/200，mean ante 6.18，max ante 9）**；E、F 还在租用机上跑
+- **口径**：**只有真打赢第 8 面 Boss 才置 `won`** —— 修复（`round.rs`）12-24 18:42、`_fast.so` 重编 12-24 18:44，
+  而 v4 链 12-26 23:34 才起跑 ⇒ **v4 的 eval 全是修好之后的口径，不含下面那笔虚高**
+- 训练里还会给「通关后继续打到 ante 10」的奖励（`--endless-train --post-win-ante-cap 10`），
+  但**胜率统计只看到 ante-8 通关**这一步（= 上表口径）
+
+### ⚠️ 一个必须说明的口径问题（`won` 判定，只影响 v1–v3.2）
+
+**上面 v1–v3.2 的金注胜率都偏高了一点**（**v4 不受影响**，见上）：`jackdaw-core` 照搬了原版 Balatro Lua 的语义
 （`G.GAME.won` 在 `game_over` 判定**之前**就置 true ⇒ **输给 Ante-8 Boss 时 `won` 也是 true**），
 而 PRNT 的 `balatro-fast` 直接读 `self.game.gs.won`、没用上游 `jackdaw-env::reward::run_won()`
 那句守卫 ⇒ **「打到第 8 面 Boss 那一轮结束」就被算成通关**（ep_won=true、+4.0 通关奖励照发）。
@@ -56,8 +81,9 @@ S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
 - 这个 bug 在 PRNT 初版（`fafca58c`, 2026-11-29）里就有；上游 12-10（`38ed6157` / PR #2，12-16 合并）才修好
   ——所以 GitHub 上那个 **17.7% 也是修之前的读数**，同样含这笔虚高。
 - 我们 vendored 的是 11-29 初版 ⇒ v1–v3.2 的数字都是旧口径。
-- 修法：把 `gs.won = true` 挪到 `if game_over { … return; }` **之后**（`external/jackdaw-v0.3.2/crates/jackdaw-core/src/round.rs`），
-  重新编译 `_fast.pyd`。**本仓库里这份 `round.rs` 已经带修复**，但上面的 v1–v3.2 数字是在修之前量出来的
+- 修法：把 `gs.won = true` 挪到 `if game_over { … return; }` **之后**，并且只在
+  `round_resets.ante == win_ante && boss` 时置位（`external/jackdaw-v0.3.2/crates/jackdaw-core/src/round.rs`），
+  重新编译 `_fast.pyd`。**本仓库里这份 `round.rs` 已经带修复**；v1–v3.2 的数字是在修之前量出来的
   （真值 ≈ 表里的数 −「进终局 Boss 又输掉」那部分；要量差额：同一个 ckpt 在修好/未修好的 env 各评一次）。
 
 ---
