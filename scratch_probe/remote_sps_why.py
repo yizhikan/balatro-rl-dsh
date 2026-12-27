@@ -1,4 +1,4 @@
-"""[只读] 租用机最近吞吐为什么变慢：按窗口看 sps / roll / upd / ante / rounds / 对局长回合数。"""
+"""[只读] 训练机最近吞吐为什么变慢：按窗口看 sps / roll / upd / ante / rounds / 对局长回合数。"""
 from __future__ import annotations
 
 import json

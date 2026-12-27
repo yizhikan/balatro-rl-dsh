@@ -4,9 +4,9 @@
 #
 #   bash scripts/run_v3_parallel.sh                       # 默认 3 个种子，每进程 16 线程
 #   bash scripts/run_v3_parallel.sh --seeds=42,43 --threads=8
-#   bash scripts/run_v3_parallel.sh --shutdown-done       # 全部跑完后关机（AutoDL 省钱）
+#   bash scripts/run_v3_parallel.sh --shutdown-done       # 全部跑完后关机（省 GPU 费）
 #
-# 注意：AutoDL 容器常有 CPU 配额（cat /sys/fs/cgroup/cpu.max，例如 1600000/100000 = 16 核）。
+# 注意：远端 GPU 机 容器常有 CPU 配额（cat /sys/fs/cgroup/cpu.max，例如 1600000/100000 = 16 核）。
 # 线程数 × 进程数不要超过配额，否则线程互相抢，实测吞吐会掉 10 倍。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

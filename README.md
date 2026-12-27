@@ -12,8 +12,8 @@
 > 本仓库含 v1 → v3.2 的代码、文档与诊断脚本，以及 **Balatro 助手**（`copilot/`，用 v4 权重，
 > 见下面「附：Balatro 助手」）。
 > **不含**：权重（`.pt`，见 `models/README.md`）、训练产物（`runs/`、`logs/`，6.4 GB）、
-> v3.3 / v3.3d 的文档与结果、v4 训练链（`scratch_v4/`，在租用机上跑）的代码、
-> 以及任何内部/凭据信息（`.gitignore` 里逐条写着）。
+> v3.3 / v3.3d 的文档与结果、v4 训练链（`scratch_v4/`）的代码、
+> 以及任何本地私有/凭据文件（`.gitignore` 里逐条写着）。
 
 ---
 
@@ -65,7 +65,7 @@ S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
   LR `3.125e-5 / 3.125e-5 → 7.8125e-6`、每段 `--resume` 取上段 `best.pt`；`b_red` 单牌组，
   `--stakes` 从 1 一路爬到全金注，**81 个价值分箱**（值域 [-0.5, 11.5]）、5,324,875 参数
 - 各段进展（每段 `DEV-500` 200 局，贪心）：A 15.3%（最好 18.0%）→ B 18.2%（22.0%）→
-  C 22.3%（26.0%）→ **D 25.3%（最好 31.5%，63/200，mean ante 6.18，max ante 9）**；E、F 还在租用机上跑
+  C 22.3%（26.0%）→ **D 25.3%（最好 31.5%，63/200，mean ante 6.18，max ante 9）**；E、F 还在训练中（结果待出）
 - **口径**：**只有真打赢第 8 面 Boss 才置 `won`** —— 修复（`round.rs`）12-24 18:42、`_fast.so` 重编 12-24 18:44，
   而 v4 链 12-26 23:34 才起跑 ⇒ **v4 的 eval 全是修好之后的口径，不含下面那笔虚高**
 - 训练里还会给「通关后继续打到 ante 10」的奖励（`--endless-train --post-win-ante-cap 10`），
@@ -115,13 +115,11 @@ outcome 辅助头（额外预测「当前盲注会不会过」）、future-reado
 （v3.1 加过的 SIL / novelty / 反事实 BC / 专职 reroll env 等一圈探针结论写在 `V3_PLAN.md`，
 最终被判定「加多了反而乱」，v3.2 只留三样后 S6/S7 才抬到 24–28%。）
 
-**算力事实（写下去方便别人复现预算）**：
-- 本机 RTX 4070 Laptop 8GB：~2.5–3.4k sps（`roll ~11s + upd ~12–15s`），跑一段 20M 步 ~1h；
-- 租用机 RTX 4090 24GB：**3.3–3.7k sps**（`roll 14s + upd 4.1s`），但**卡在 CPU**：
-  `env.step` 53ms 占 67.6%、`forward` 15.5ms、GPU 利用率只有 **6–7%**，
-  容器 `nproc` 报 128 核而 **cgroup 实际只有 16 核**（`/sys/fs/cgroup/cpu.max = 1600000 100000`）⇒
-  **想提速先把 CPU 核数拉起来**（换平台或改配额），不是换显卡。
-- 训练到 1.3B 步 ≈ 4090 上 3.5–4 天；v3.2 实际跑到 780M（S7 60%）停。
+**吞吐（方便别人估算复现预算）**：
+- 单牌组训练 **~2.5–3.7k sps**（`roll ~11–14s + upd ~4–15s`）：一段 20M 步约 1 小时，
+  1.3B 步约 3.5–4 天（4090 级显卡）；v3.2 实际跑到 780M（S7 60%）停。
+- **瓶颈在 CPU 不在显卡**：实测 `env.step` 占 67.6%（53ms）、`forward` 15.5ms、GPU 利用率只有 **6–7%**
+  ⇒ 想提速先把 CPU 核数/并行拉起来，而不是换更好的显卡。
 
 ---
 
@@ -133,7 +131,7 @@ src/                     链式训练与诊断（都是 python）
   train_auto.py            每个阶段：崩溃自动重试 + 断电续训（--resume latest.pt）
   _eval_heldout.py         固定种子面板评测（DEV-500 / FINAL-3000）
   _eval_all_decks.py       全 15 牌组 × 200 局金注评测
-  _remote*.py              ssh 小工具（凭据从 .secrets/autodl.json 读，不进仓库）
+  _remote*.py              远端训练监控小工具（ssh；凭据放本地，不进仓库）
   *_probe_*.py             探针（钱轨迹 / 阶段配比 / 重掷效果 / Boss 价值 / 贪心 vs 采样 …）
 scripts/                 Windows / Linux 启动器、停止器、自动关机、评测脚本
 external/PRNT/           PRNT 的代码（MIT，njiedev/PRNT）—— 训练器、网络、env 的 python 壳
@@ -154,7 +152,7 @@ models/README.md         权重不在仓库里（说明 + 用法）
 ## 怎么跑（复现）
 
 ```powershell
-# Windows 本机（一份 4070 Laptop 就够，v3.2 单牌组）
+# Windows（v3.2 单牌组，一块 8GB 显卡就够）
 .\scripts\train_stages_start.ps1 -Recipe v3.2 -Deck b_red -FromStage 1 -ToStage 7
 .\scripts\train_status.ps1          # 看进度/各阶段状态
 .\scripts\train_stop.ps1            # 停（检查点原子写，随时可续）
@@ -164,7 +162,7 @@ python src\_eval_heldout.py <ckpt> --stake 8 --split DEV-500 --limit 200
 ```
 
 ```bash
-# Linux（AutoDL 等租用机）
+# Linux
 bash scripts/setup_linux.sh            # Rust 工具链 + `_fast` 扩展 + 依赖自检
 bash scripts/train_stages_start.sh --recipe v3.2 --deck b_red
 ```
@@ -183,10 +181,8 @@ bash scripts/train_stages_start.sh --recipe v3.2 --deck b_red
 ## 没进仓库的东西（`.gitignore` 里逐条写着）
 
 - `*.pt` / `models/**`（只留 `models/README.md`）、`runs/`、`logs/`、`eval/`、`*.zip`
-- `tools/`（本机 cargo/uv/python 工具链 8 GB）、`.venv/`、`external/PRNT/target/`、`__pycache__`
-- **`scratch_v4/`（v4 的工作目录）**、`V33_STRUCT_PLAN.md` / `V33D_DISTILL_PLAN.md`（v3.3 / v3.3d）
-- **内部信息**：`.secrets/`（租用机凭据）、`HANDOFF.md`（交接单，含机器地址）、
-  `RL_THREAD_TRANSCRIPT.md`（另一窗口的聊天记录）
+- `tools/`、`.venv/`、`external/PRNT/target/`、`__pycache__`（本地工具链与构建缓存）
+- `scratch_v4/`（v4 的工作目录）、`V33_STRUCT_PLAN.md` / `V33D_DISTILL_PLAN.md`（v3.3 / v3.3d）
 
 ## 许可 / 致谢
 
@@ -196,6 +192,8 @@ bash scripts/train_stages_start.sh --recipe v3.2 --deck b_red
   （`crates/jackdaw-v0.3.2/` 是 vendored 副本，带两处补丁：Boss 候选哨兵、`won` 判定见上文）。
 - 模型设计参考 [AlphaDefect](https://arxiv.org/abs/2611.31076)（STS2）与
   [SpireNet](https://arxiv.org/abs/2612.14299)（固定预算下小网赢过大网）。
-- 本仓库自己的代码/文档：MIT（或按作者意愿）。
+- 本仓库自己的代码/文档：MIT（见 `LICENSE`）。
+- **打包版**（`BalatroAssistant.zip`）里还带了第三方组件（Steamodded / Lovely / BalatroBot /
+  PySide6-Qt / onnxruntime / NumPy / Python），各自的许可见 `THIRD_PARTY_NOTICES.md`。
 
 ⚠️ 本仓库不含 Balatro 游戏本体或任何美术资源；引擎是 jackdaw（社区的开源重实现）。

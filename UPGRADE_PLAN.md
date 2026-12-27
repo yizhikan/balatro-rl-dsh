@@ -7,7 +7,7 @@
 
 ## 0. 现实约束（先摆出来）
 
-| 项 | 本机 | AlphaDefect（STS2） |
+| 项 | 本地 | AlphaDefect（STS2） |
 |---|---|---|
 | GPU | RTX 4070 Laptop **8 GB** | （论文未列；多人训练档） |
 | 吞吐 | **~4,400 steps/s**（4.43M 模型，d256 / 4 层 / microbatch 1024 / 512 envs） | — |
@@ -348,7 +348,7 @@ AlphaDefect 的 1.3–6.7B/角色 在这台笔记本上做不到（见 §0）。
 | 项 | AlphaDefect | 我们 | 说明 |
 |---|---|---|---|
 | 参数量 | 19.4–19.6M | **6.10M**（blocks 4.73M + heads ~1.0M + 嵌入 0.16M） | 差在**嵌入表容量**；可把 `center_emb` 加宽/再加卡牌嵌入（要重训） |
-| 训练步数 | 1.3–6.7B / 角色 | **320M / 牌组** | 差 4–20×，本机 8GB 笔记本上 1.3B ≈ 5 天/牌组 |
+| 训练步数 | 1.3–6.7B / 角色 | **320M / 牌组** | 差 4–20×，本地 8GB 笔记本上 1.3B ≈ 5 天/牌组 |
 | 特权输入丰富度 | 真实抽牌顺序 + 预抽好的遭遇 + 下一个随机敌人招式 + 预生成的本局内容 | 牌堆顶 8 张 + 牌堆/弃牌堆长度（42 维） | 可加：**下一底注 Boss/跳盲标签（Balatro 开局就 pre-roll 在 `round_resets` 里）**、牌堆顶 16–32 张、RNG 流（要改 obs → 重训） |
 | 测试时搜索 | v0.111 rollout search（4 候选 / 32 rollouts / 两轮 sequential halving）+ v0.113 **information-set tree search**（Boss/精英战，32 sims，价值头做叶子）+ 实测 **+6pp** | 只有 rollout PIMC（top-K × W 世界，Common Random Numbers，阈值触发）；**没有 ISMCTS / sequential halving**；v2 的搜索增益**还没测** | 推理侧，不用重训；跑 `eval_search.py` 就能给出配对 McNemar 结论 |
 | 消融 | 逐项报数（搜索 +6pp、练习 +3.6pp） | 5 项改动**打包成一次重训**，没有逐项消融 | 只能离线 A/B 推理侧（搜索开/关）；其余要另外跑对照 |

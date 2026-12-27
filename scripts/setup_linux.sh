@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux（AutoDL 等租用机）一键环境搭建：Rust 工具链 + Rust 扩展 + 依赖自检。
+# Linux（Linux 训练机）一键环境搭建：Rust 工具链 + Rust 扩展 + 依赖自检。
 # 镜像选「PyTorch ≥2.6 + CUDA 12.4+ + Python 3.12」。
 #
 #   bash scripts/setup_linux.sh            # 正常装
@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PRNT="$ROOT/external/PRNT"
 MIRROR="${MIRROR:-1}"
 
-# ---- 0. 找 python（AutoDL 的非交互 shell 里 PATH 可能没有 conda）----
+# ---- 0. 找 python（远端 GPU 机 的非交互 shell 里 PATH 可能没有 conda）----
 if ! command -v python >/dev/null 2>&1; then
   for d in /root/miniconda3/bin /opt/conda/bin /usr/local/bin /usr/bin; do
     if [ -x "$d/python" ]; then export PATH="$d:$PATH"; break; fi

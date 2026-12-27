@@ -1,4 +1,4 @@
-"""打一个上传包（排除 venv / tools / runs / 消融日志），并 SFTP 传到租用机。
+"""打一个上传包（排除 venv / tools / runs / 消融日志），并 SFTP 传到训练机。
 
     python src/_pack_upload.py [远端目录=/root]
 """

@@ -489,7 +489,7 @@ def stages_v33(backs: str, *, multi_deck_eval: bool = False) -> dict[int, dict]:
 
 # ── v3.3d 配方：「老师在线蒸馏（先蒸馏再 RL）」──────────────────────────────────────
 # 背景：v3.3（上面 6 个新开关）从**零**起跑，S1 33.0% / S2 43.5%，比 v3.2 的
-# 58.5% / 69.0% 低 ~25pp（2026-12-23 实测）；每做一次 A/B 要 120M 步（本机 ~15h）。
+# 58.5% / 69.0% 低 ~25pp（2026-12-23 实测）；每做一次 A/B 要 120M 步（本地 ~15h）。
 # 做法（Kickstarting, arXiv:1803.03835 + OPD-then-RL, arXiv:2609.04108）：
 #   · 老师 = v3.2 的 S6 best EMA（金注 DEV-200 **25.0%**，`models/v32_stages/stage6_best_ema.pt`）
 #   · 前 `DISTILL_STEPS` 步 = **纯蒸馏**（`--distill-only-steps`，关掉策略梯度与熵项），

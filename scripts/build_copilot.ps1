@@ -164,7 +164,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     $dist, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 Write-Host ("  zip {0}  {1:N1} MB" -f (Split-Path $zip -Leaf), ((Get-Item $zip).Length / 1MB))
 
-# 5) 打完顺手查一遍有没有夹带密钥/凭据（脚本、租用机密码、ssh 之类）
+# 5) 打完顺手查一遍有没有夹带密钥/凭据（脚本、训练机密码、ssh 之类）
 Write-Host "`n=== 密钥审计 ==="
 & $py (Join-Path $root "scripts\audit_bundle.py") "$dist"
 if ($LASTEXITCODE -ne 0) { Write-Warning "审计有高危命中，别直接发出去！" }

@@ -89,7 +89,7 @@ GPT-5.2 19%、Claude Opus 4.5 13%，而 4.4M 小 transformer 92.9%）。
 
 ```powershell
 # 工作目录
-D:\DSH Desktop\workplace\balatro-rl\{env,src,runs,logs}
+<仓库根目录>\{env,src,runs,logs}
 
 # Python 3.12+（jackdaw 轮子是 cp312-abi3；uv 管理）
 # jackdaw：预编译轮子，免 Rust 工具链
@@ -131,7 +131,7 @@ uv sync
 **通过标准：A/B/C 在 200 局内 0 差异。** 任何差异 → 记录 seed + tape，
 找出规则分歧点（重点怀疑：LuaJIT PRNG 复刻、浮点取整、小丑结算顺序、boss 效果时序）。
 
-> 版本锁：Balatro `1.0.1o`（本机 `globals.lua` 已确认）。Steam 关闭自动更新。
+> 版本锁：Balatro `1.0.1o`（本地 `globals.lua` 已确认）。Steam 关闭自动更新。
 
 ---
 
@@ -364,7 +364,7 @@ uv run python -m prnt.live_steam --checkpoint runs/stage1/latest.pt
 | 差分通过 | ✅ 20 种子 × 2 帧 = **40 个状态，0 差异（bit-exact）** |
 | 吞吐实测 | ✅ 512envs/16threads：**27,992 steps/s**（带精确计分）；109,853 steps/s（关闭） |
 
-### 13.2 吞吐数字（本机 4070L / 24C32T）
+### 13.2 吞吐数字（本地 4070L / 24C32T）
 
 | 配置 | 带精确计分 | 无精确计分 | 倍率 |
 |---|---|---|---|
@@ -416,12 +416,12 @@ uv run python -m prnt.live_steam --checkpoint runs/stage1/latest.pt
 ### 13.5 复现命令
 
 ```powershell
-. D:\DSH Desktop\workplace\balatro-rl\env.ps1
-cd D:\DSH Desktop\workplace\balatro-rl\external\PRNT
+. .\env.ps1
+cd <仓库根目录>\external\PRNT
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe scripts\bench_env.py --envs 512 --threads 16 --steps 200
 # 差分
-cd D:\DSH Desktop\workplace\balatro-rl
+cd <仓库根目录>
 & .\external\PRNT\.venv\Scripts\python.exe src\dump_prnt.py 20 logs\phase0_prnt_states.json
 & .\external\jackdaw\.venv\Scripts\python.exe src\dump_jackdaw.py logs\phase0_prnt_states.json logs\phase0_jackdaw_states.json
 & .\tools\python312\python.exe src\compare_states.py logs\phase0_prnt_states.json logs\phase0_jackdaw_states.json

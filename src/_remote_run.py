@@ -1,6 +1,6 @@
-"""[v3.x] 把本地一个 .py 脚本丢到租用机上跑（只读探测用；不写 runs/ 下的任何东西）。
+"""[v3.x] 把本地一个 .py 脚本丢到训练机上跑（只读探测用；不写 runs/ 下的任何东西）。
 
-走 /tmp，不落进仓库目录，避免「打扰租用机」。
+走 /tmp，不落进仓库目录，避免「打扰训练机」。
 用法： python src/_remote_run.py scratch_probe/remote_status.py [args...]
 """
 from __future__ import annotations

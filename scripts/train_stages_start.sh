@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Linux 版链式训练启动器（AutoDL 等）。
+# Linux 版链式训练启动器（远端 GPU 机 等）。
 #
 #   bash scripts/train_stages_start.sh                    # v3 / b_red / 3 个种子 / S1→S7
 #   bash scripts/train_stages_start.sh --train-seeds 1    # 只跑一个种子（最快出结果）
-#   bash scripts/train_stages_start.sh --shutdown-done    # 跑完自动关机（省钱，AutoDL 用）
+#   bash scripts/train_stages_start.sh --shutdown-done    # 跑完自动关机（省钱，远端 GPU 机 用）
 #
 # 参数原样透传给 src/train_stages.py；额外支持的开关：
 #   --shutdown-done   跑完（成功或失败）自动 /usr/bin/shutdown
@@ -17,7 +17,7 @@ PIDFILE="$LOGS/train.pid"
 OUTLOG="$LOGS/stages.out.log"
 mkdir -p "$LOGS"
 
-# 自动找 python（AutoDL 的非交互 shell 里 PATH 常没有 conda）
+# 自动找 python（远端 GPU 机 的非交互 shell 里 PATH 常没有 conda）
 if ! command -v python >/dev/null 2>&1; then
   for d in /root/miniconda3/bin /opt/conda/bin /usr/local/bin /usr/bin; do
     [ -x "$d/python" ] && export PATH="$d:$PATH" && break

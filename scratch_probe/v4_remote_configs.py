@@ -1,4 +1,4 @@
-"""[只读] 打印租用机上 v4 各 run 的 config.json 摘要，用来对齐「从头训练」的配方。
+"""[只读] 打印训练机上 v4 各 run 的 config.json 摘要，用来对齐「从头训练」的配方。
 
 用法： python src/_remote_run.py scratch_probe/v4_remote_configs.py <run_dir ...>
 """

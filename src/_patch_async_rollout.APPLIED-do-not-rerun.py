@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-P = Path(r"D:\DSH Desktop\workplace\balatro-rl\external\PRNT\src\prnt\train.py")
+P = Path(__file__).resolve().parent.parent / "external" / "PRNT" / "src" / "prnt" / "train.py"
 text = P.read_text(encoding="utf-8")
 
 # ---- 1) imports ----

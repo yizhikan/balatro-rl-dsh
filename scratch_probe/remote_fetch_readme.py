@@ -1,4 +1,4 @@
-"""[只读] 从租用机拉几个 GitHub 仓库的 README，抓「通关率」相关行（看看别人到多少了）。
+"""[只读] 从训练机拉几个 GitHub 仓库的 README，抓「通关率」相关行（看看别人到多少了）。
 
 用法： python src/_remote_run.py scratch_probe/remote_fetch_readme.py
 """

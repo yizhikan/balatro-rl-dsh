@@ -4,7 +4,7 @@
 onnxruntime 解压后 ~40MB，ONNX 权重 17MB —— 打包体积能小一个数量级。
 
 导出：`scripts/export_onnx_policy.py --checkpoint ... --out <dir>/model.onnx`
-数值：导出脚本会用真观测逐位对比 torch 和 onnxruntime（本机实测 max|Δlogit| ≈ 2e-5，
+数值：导出脚本会用真观测逐位对比 torch 和 onnxruntime（本地实测 max|Δlogit| ≈ 2e-5，
       argmax 完全一致），推理数学和 `prnt.live_steam.select_action` 一模一样。
 """
 from __future__ import annotations

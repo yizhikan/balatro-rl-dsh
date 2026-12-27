@@ -1,4 +1,4 @@
-"""[本机只读] 看 v3.3 各阶段的 checkpoint step / metrics 起止行数，用来算 S4 的真实起点。"""
+"""[本地只读] 看 v3.3 各阶段的 checkpoint step / metrics 起止行数，用来算 S4 的真实起点。"""
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-"""[只读] 确认租用机上 v4 链用的 `won`（通关）判定是不是「真打赢第 8 面 Boss」口径。
+"""[只读] 确认训练机上 v4 链用的 `won`（通关）判定是不是「真打赢第 8 面 Boss」口径。
 
 看法：jackdaw-core/src/round.rs 里 `gs.won = true` 是放在 `game_over` 提前 return 之前还是之后。
 （放之前 = 旧口径：输给 Ante-8 Boss 也算 won → 胜率虚高；放之后 = 真通关。）

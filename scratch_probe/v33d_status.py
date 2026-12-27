@@ -1,4 +1,4 @@
-"""[本机只读] v3.3d（老师在线蒸馏）状态：进度 / 速度 / 蒸馏指标 / DEV-200 eval 序列。
+"""[本地只读] v3.3d（老师在线蒸馏）状态：进度 / 速度 / 蒸馏指标 / DEV-200 eval 序列。
 
 用法： python scratch_probe/v33d_status.py [stage1] [总步数]
 """

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 后台守护：等链式训练**把最后一个阶段跑完**再关机（AutoDL 省钱），其他情况一律不关机。
+# 后台守护：等链式训练**把最后一个阶段跑完**再关机（省 GPU 费），其他情况一律不关机。
 #
 #   bash scripts/autoshutdown_when_done.sh                    # 默认等 b_red/stage7 done
 #   bash scripts/autoshutdown_when_done.sh --last b_red/stage5

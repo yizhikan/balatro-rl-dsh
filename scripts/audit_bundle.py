@@ -27,8 +27,39 @@ HIGH = {
     "JWT": re.compile(rb"eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     "硬编码密码赋值": re.compile(rb"(?i)(password|passwd|pwd)\s*=\s*[\"'][^\"'\s]{6,}[\"']"),
     "ssh 主机写法": re.compile(rb"(?i)\b(ssh|scp|sftp)\s+[A-Za-z0-9_.-]*@|\broot@\d|\bsshpass\b"),
-    "云厂商/租用机标识": re.compile(rb"(?i)seetacloud|autodl|bjb1\.|gpucloud|featurize"),
 }
+
+#: 本地凭据文件（`.secrets/remote.json`，**不在仓库里**）：里面每个非空字符串值都会拿来当
+#: 搜索词扫一遍产物 —— 比认平台名字靠谱，也不用把平台名字写进代码。
+SECRETS_FILES = (ROOT / ".secrets" / "remote.json",)
+
+
+def local_secret_values() -> list[str]:
+    """本地凭据文件里所有长度 ≥ 6 的字符串值（host / password / …）。"""
+    import json
+
+    vals: list[str] = []
+    for p in SECRETS_FILES:
+        if not p.is_file():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+
+        def walk(o) -> None:
+            if isinstance(o, dict):
+                for v in o.values():
+                    walk(v)
+            elif isinstance(o, list):
+                for v in o:
+                    walk(v)
+            elif isinstance(o, str) and len(o) >= 6:
+                vals.append(o)
+
+        walk(data)
+        break
+    return vals
 
 #: 需要人工看一眼（可能只是名字/注释）
 SOFT = {
@@ -37,7 +68,7 @@ SOFT = {
     "token 字样": re.compile(rb"(?i)\b(access_token|auth_token|secret_key|SECRET)\b"),
     "IPv4": re.compile(rb"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
     "user@host": re.compile(rb"[\w.+-]+@[\w-]+\.[\w.-]+"),
-    "secrets 路径": re.compile(rb"(?i)\.secrets|autodl\.json|id_rsa|\.pem\b"),
+    "secrets 路径": re.compile(rb"(?i)\.secrets|id_rsa|\.pem\b"),
 }
 
 #: 这些扩展名/文件名不看（体积大且不可能有凭据）
@@ -45,7 +76,14 @@ SKIP_EXT = {".dll", ".pyd", ".so", ".onnx", ".png", ".ico", ".jpg", ".ttf", ".wo
 #: 但 .exe 一定要看（PyInstaller 把 .pyc 塞在它里面！）
 
 
+#: main() 里填进来：本地凭据文件里的真值（只用于比对，绝不打印）
+_SECRET_VALS: list[str] = []
+
+
 def scan_bytes(name: str, data: bytes, hits: dict[str, set[str]], soft: dict[str, set[str]]) -> None:
+    for i, val in enumerate(_SECRET_VALS):
+        if val.encode("utf-8") in data:
+            hits.setdefault("本地凭据真值（.secrets）", set()).add(f"{name} :: <凭据#{i}>")
     for label, pat in HIGH.items():
         for m in pat.finditer(data):
             s = m.group(0)[:80].decode("utf-8", "replace")
@@ -62,6 +100,16 @@ def main() -> int:
         target = ROOT / target
     hits: dict[str, set[str]] = {k: set() for k in HIGH}
     soft: dict[str, set[str]] = {k: set() for k in SOFT}
+
+    # 本地凭据真值（host / password …）也当搜索词：比认平台名字靠谱
+    global _SECRET_VALS
+    secret_vals = local_secret_values()
+    _SECRET_VALS = secret_vals
+    if secret_vals:
+        hits["本地凭据真值（.secrets）"] = set()
+        print(f"已载入 {len(secret_vals)} 个凭据字符串当搜索词（不会打印内容）")
+    else:
+        print("（没有本地凭据文件 .secrets/remote.json，跳过真值比对）")
 
     files: list[Path] = []
     if target.is_file() and target.suffix.lower() == ".zip":

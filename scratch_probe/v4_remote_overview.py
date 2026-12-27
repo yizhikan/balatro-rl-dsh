@@ -1,4 +1,4 @@
-"""[只读] 租用机 v4 概览：进程 / runs/v4 各 run / 最新 metrics / 日志尾。"""
+"""[只读] 训练机 v4 概览：进程 / runs/v4 各 run / 最新 metrics / 日志尾。"""
 from __future__ import annotations
 
 import json

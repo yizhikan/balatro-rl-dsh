@@ -1,4 +1,4 @@
-"""[只读] 验证租用机上「真通关」判定：源码 → 编译产物 → 进程 → eval 数字，一条链看完。
+"""[只读] 验证训练机上「真通关」判定：源码 → 编译产物 → 进程 → eval 数字，一条链看完。
 
 用法： python src/_remote_run.py scratch_probe/verify_won_fix_remote.py
 """

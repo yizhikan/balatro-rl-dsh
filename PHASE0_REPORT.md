@@ -1,7 +1,7 @@
 # Phase 0 执行报告
 
 日期：2026 年 · 机器：RTX 4070 Laptop 8GB / 24C32T / Windows
-项目根目录：`D:\DSH Desktop\workplace\balatro-rl\`
+项目根目录：`<仓库根目录>`
 
 ---
 
@@ -35,7 +35,7 @@ env 吞吐实测 **27,992 steps/s**（带精确计分特征）、跨版本差分
 ### 环境变量约定
 
 ```powershell
-. D:\DSH Desktop\workplace\balatro-rl\env.ps1
+. .\env.ps1
 # 之后 uv / cargo / rustc / python 都指向项目目录内的版本
 ```
 
@@ -48,7 +48,7 @@ env 吞吐实测 **27,992 steps/s**（带精确计分特征）、跨版本差分
 | **github.com 不可达** | `git clone` 超时（api.github.com 和 codeload 可用） | 用 `codeload.github.com` 下 tarball 代替 clone；release 附件用 GitHub API `releases/assets/{id}` + `Accept: application/octet-stream` 下载 |
 | **PRNT 依赖 jackdaw 的 git 源** | `pyproject.toml` 和 `Cargo.toml` 都是 `git = ... tag v0.3.2` | 下 `v0.3.2` tarball 解包到 `external\jackdaw-v0.3.2`，改为本地 `path` 依赖 |
 | **PyPI 下载极慢** | torch 121MB 十几分钟下不完 | `UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple` |
-| **Rust 1.98.1 缺失** | jackdaw 的 `rust-toolchain.toml` 钉 1.98.1；本机只有 1.94.1；清华 rustup 源没有 1.98.1（404） | 用 **SJTU 镜像** `https://mirror.sjtu.edu.cn/rust-static` 装 1.98.1（878KB 清单 2.1s） |
+| **Rust 1.98.1 缺失** | jackdaw 的 `rust-toolchain.toml` 钉 1.98.1；本地只有 1.94.1；清华 rustup 源没有 1.98.1（404） | 用 **SJTU 镜像** `https://mirror.sjtu.edu.cn/rust-static` 装 1.98.1（878KB 清单 2.1s） |
 | **rustup 代理报错** | `CARGO_HOME` 指向项目后报 `rustup is not installed at ...` | 把 `rustup.exe` 及代理 shim 复制到 `tools\cargo\bin\` |
 | **crates.io 镜像** | rsproxy / 清华 / USTC 的 crates 镜像都不通 | 保持官方 crates.io（实测 176KB 586ms，够快） |
 
@@ -67,7 +67,7 @@ pytest -q  →  54 passed in 33.84s
 
 ---
 
-## 4. 吞吐实测（本机，4070L / 24C32T）
+## 4. 吞吐实测（本地，4070L / 24C32T）
 
 | 配置 | 带精确计分特征 | 无精确计分特征 | 倍率 |
 |---|---|---|---|
@@ -127,7 +127,7 @@ rng.hashed_seed : A=0.638302466401683  B=0.638302466401683   ✅
 
 1. **装 CUDA 版 torch**：当前是 `torch 2.15.0+cpu`（`cuda.is_available() == False`）。
    需要 `https://download.pytorch.org/whl/cu128`（或 `cu129`）的 `torch==2.15.0+cu128`。
-   本机驱动 621.47 → CUDA 12.8/12.9 都支持；`download.pytorch.org` 实测可达。
+   本地驱动 621.47 → CUDA 12.8/12.9 都支持；`download.pytorch.org` 实测可达。
 2. **真游戏仲裁**（可选/后置）：`live_steam` 需要 Balatro 装 Lovely + Steamodded + BalatroBot，
    并把 Balatro 跑起来（当前游戏是纯净版）。
 3. 更深的差分（rollout 级）：当前只比了初始两帧。等 Phase 1 有策略模型后，
@@ -139,17 +139,17 @@ rng.hashed_seed : A=0.638302466401683  B=0.638302466401683   ✅
 
 ```powershell
 # 环境
-. D:\DSH Desktop\workplace\balatro-rl\env.ps1
+. .\env.ps1
 
 # 测试
-cd D:\DSH Desktop\workplace\balatro-rl\external\PRNT
+cd <仓库根目录>\external\PRNT
 .\.venv\Scripts\python.exe -m pytest -q
 
 # 吞吐基准
 .\.venv\Scripts\python.exe scripts\bench_env.py --envs 512 --threads 16 --steps 200
 
 # 差分（跨版本）
-cd D:\DSH Desktop\workplace\balatro-rl
+cd <仓库根目录>
 . .\env.ps1
 & .\external\PRNT\.venv\Scripts\python.exe src\dump_prnt.py 20 logs\phase0_prnt_states.json
 & .\external\jackdaw\.venv\Scripts\python.exe src\dump_jackdaw.py logs\phase0_prnt_states.json logs\phase0_jackdaw_states.json
@@ -310,7 +310,7 @@ Start-Process "D:\SteamLibrary\steamapps\common\Balatro\Balatro.exe"
 ### 11.3 启动器：`src\train_auto.py`
 
 ```powershell
-cd D:\DSH Desktop\workplace\balatro-rl\external\PRNT
+cd <仓库根目录>\external\PRNT
 .venv\Scripts\python.exe ..\..\src\train_auto.py --run-dir D:\...\balatro-rl\runs\stage1 -- `
   --backs b_red --stakes 1 --total-steps 20000000 ...
 ```
@@ -391,7 +391,7 @@ cd D:\DSH Desktop\workplace\balatro-rl\external\PRNT
 ### 12.5 用法
 
 ```powershell
-$root = "D:\DSH Desktop\workplace\balatro-rl"
+$root = $PSScriptRoot
 
 # 启动（自动续训；不加 -TrainArgs 就不带额外参数）
 & "$root\scripts\train_start.ps1" -RunDir runs\stage1 -TrainArgs "--backs b_red --stakes 1 --total-steps 20000000 --num-envs 512 --num-threads 16 --rollout-steps 128 --ppo-epochs 1 --minibatch-size 4096 --microbatch-size 1024 --d-model 256 --n-layers 4 --lr-muon 1e-3 --lr-adam 5e-4 --ent-tac 0.003 --ent-mac 0.005 --compile --save-every 10 --eval-every 20"

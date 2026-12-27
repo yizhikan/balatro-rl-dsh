@@ -1,7 +1,7 @@
-"""SSH 小工具：连租用机跑命令 / 上传下载（paramiko，密码认证）。
+"""SSH 小工具：连训练机跑命令 / 上传下载（paramiko，密码认证）。
 
-凭据放 `.secrets/autodl.json`（**不在仓库里**，自己填）：
-    {"host":"<你的租用机地址>","port":<端口>,"user":"root","password":"<密码>"}
+凭据放 `.secrets/remote.json`（**不在仓库里**，自己填）：
+    {"host":"<你的训练机地址>","port":<端口>,"user":"root","password":"<密码>"}
 
 用法：
     python src/_remote.py exec "nvidia-smi; nproc"
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SECRET = ROOT / ".secrets" / "autodl.json"
+SECRET = ROOT / ".secrets" / "remote.json"
 
 
 def _cfg() -> dict:

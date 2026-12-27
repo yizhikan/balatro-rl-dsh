@@ -287,7 +287,7 @@ DC/Retcon 要「Boss 危险」、Grabber 要「加手有用」）。之前模型
 Grabber → `hands Δ = +0.25`、Crystal Ball → `consumable_slots Δ = +0.25`、Paint Brush → `hand_size Δ = +0.25`、
 Antimatter → `joker_slots Δ = +0.25`、Clearance Sale → 商店友好度 `+0.25`、Hone → 生成率 `> 0`；
 且「能买」标志与 `ACT_REDEEM_VOUCHER` 掩码逐槽一致。
-租用机重建后 `D_GLOBAL=390` 自检通过；**从 9.0M 步的检查点续训**（342→390 的权重靠
+训练机重建后 `D_GLOBAL=390` 自检通过；**从 9.0M 步的检查点续训**（342→390 的权重靠
 `load_state_dict_compat` 零填新列），没丢进度，**5.5k sps** 继续跑。
 
 ## 消耗品时机建模（第七轮，2026-12-19 22:0x）
@@ -322,7 +322,7 @@ v1 是 1.55；`use_Tarot` v2 1.30 vs v1 2.91。也就是说 v2 几乎只在「�
 3. 优惠券那条对得上：+消耗品位的券（如 Crystal Ball）配合「会囤牌」才有价值；券的 one-hot 在 `g[132..164]`、
    槽位数在 `g[26]`，都已在输入里，价值由 RL 自己估。
 
-**验证/回归**：`cargo test --lib` 3 项全过、`pytest` **75 passed**；租用机重建扩展后
+**验证/回归**：`cargo test --lib` 3 项全过、`pytest` **75 passed**；训练机重建扩展后
 `D_GLOBAL=342 / D_PRIV=86 / D_TOKEN=34 / D_PREVIEW=18` 自检通过；重训已重启（**5.5k sps**）。
 由于观测维度变了，旧检查点（312 维）没接着用，从 0 重跑（当时只跑了 0.7M 步，损失可忽略）。
 
@@ -338,7 +338,7 @@ v1 是 1.55；`use_Tarot` v2 1.30 vs v1 2.91。也就是说 v2 几乎只在「�
 ⇒ 1-update 滞后把**样本效率砍掉 55%**，换来的 17% 吞吐完全不值。`V3_MODEL` 里已删掉 `--async-rollout`
 （功能保留为可选）。前面改回 `--minibatch-size 4096` 也对（8192 时每个 rollout 只有 8 个优化步）。
 
-**租用机（AutoDL RTX 4090 24G）实测，一个容易踩的坑**：
+**训练机（RTX 4090 24G）实测，一个容易踩的坑**：
 容器 `nproc` 说 128 核，但 **cgroup CPU 配额只有 16 核**（`/sys/fs/cgroup/cpu.max = 1600000 100000`）。
 实测吞吐：
 
@@ -773,7 +773,7 @@ rollout 里显不出来 → 会漏；③ `copy` 类（Blueprint × 77 张）噪�
 
 ⇒ 一次重启 ≈ 15 个 update（≈3 分钟）的性能回吐，不值一提；以后可以放心为了改特征重启。
 
-### 4. 自动关机守护（AutoDL 省钱）
+### 4. 自动关机守护（省 GPU 费）
 
 `scripts/autoshutdown_when_done.sh`：后台等「最后一个阶段在 state 里 done」才 `/usr/bin/shutdown`；
 训练进程不在了但没跑完 → 记一行日志就退出，**绝不误关机**（我会为了改代码随时停训练）。
@@ -784,7 +784,7 @@ rollout 里显不出来 → 会漏；③ `copy` 类（Blueprint × 77 张）噪�
   `no Python 3.x interpreter found`。
 - 本地 venv 里**没有 pip**，扩展是「`cargo build --release -p balatro-fast` 后把
   `target\release\_fast.dll` 拷成 `src\prnt\_fast.pyd`」。
-- 本机 rustc 1.94.1 下 `jackdaw-core/src/rng.rs:75` 的 `v.isolate_lowest_one()` 是 unstable →
+- 本地 rustc 1.94.1 下 `jackdaw-core/src/rng.rs:75` 的 `v.isolate_lowest_one()` 是 unstable →
   改成等价的 `v & v.wrapping_neg()`（const 可用，输出一致）。
 
 ### 6. ETA 实测更正（S2 起比 S1 慢将近一半）
@@ -828,9 +828,9 @@ v3 独有的目标改动只有 4 个：`expert_bc_coef 0.05`（+组合标签，�
 `base` 全开 / `nobc` 只关 BC / `noshape` 关 shaping+money+退回 milestone / `obj_clean` 三项全关。
 不占租用卡。判读点：+78 分钟时 `obj_clean` 出结果即可判定「目标函数改动是不是主因」。
 
-### 4. 决定：删掉重跑 S1（租用机）
+### 4. 决定：删掉重跑 S1（训练机）
 
-第一跑的前 20M 步带着 3 次重启污染、且 `best.pt` 停在 upd 241，**在租用机重跑一遍只要 ~61 分钟**（5.7k sps），
+第一跑的前 20M 步带着 3 次重启污染、且 `best.pt` 停在 upd 241，**在训练机重跑一遍只要 ~61 分钟**（5.7k sps），
 所以：
 - 归档第一跑的日志与 metrics → `logs/archive_run1/`（`v3_b_red_stage1.log`、`metrics_stage1.jsonl`、`metrics_stage2.jsonl`、`state.json`）；
 - `bash scripts/remote_ctl.sh stop` + `clean`（删 `runs/v3` + `stages_v3_state*.json` + 阶段日志）；
@@ -843,7 +843,7 @@ v3 独有的目标改动只有 4 个：`expert_bc_coef 0.05`（+组合标签，�
 
 ## 第 11 轮 · S1 干净重跑的结果：之前那个「v3 慢 1.5–1.7×」主要是重启伤害
 
-S1 重跑（租用机，无重启）**65.4 分钟**跑完 20,054,016 步（5.96k sps），S2 已自动接上
+S1 重跑（训练机，无重启）**65.4 分钟**跑完 20,054,016 步（5.96k sps），S2 已自动接上
 （`--start-from stage1/best.pt`，起点 step=20.05M ⇒ 这次没有丢掉 S1 尾段）。
 
 | 每 40 update | v1 | v2 | v3 第一跑 | **v3 干净重跑** |
@@ -867,10 +867,10 @@ win≥0.3 → 100 / 109 / 158 / **102**；win≥0.4 → 126 / 125 / 209 / **141*
 
 本地 4 臂归因消融已按用户要求停掉（`base` 臂跑到 upd 31）；既然根因是重启，**这轮消融不再需要**。
 
-## 第 12 轮 · v3 的加强项「有没有生效」——实测体检（不动租用机训练）
+## 第 12 轮 · v3 的加强项「有没有生效」——实测体检（不动训练机训练）
 
 做法：把远端 `stage5/latest.pt`（139M 步）和 `stage1/latest.pt`（20M）拷到 `/tmp` 再下载到本地，
-在本地 4070 上跑真 ckpt 驱动的行为探针（**不碰租用机**），加上训练日志里的指标聚合。
+在本地 4070 上跑真 ckpt 驱动的行为探针（**不碰训练机**），加上训练日志里的指标聚合。
 
 ### ✅ 确认生效（有硬证据）
 
@@ -916,7 +916,7 @@ v3 S5（139M）vs v2（320M），400 局金注失败局：**弃牌 20.1→12.7�
 ## 第 13 轮 · v3.1（全部加强项落地）—— 从 S1 重新开始
 
 用户点名要的 5 项 + 「改判定小丑要学出价值」+ 「要有高分指引」全部做完，新版本号 = **v3.1**，
-**在租用机上从 S1 重跑**（run dir `runs/v31/...`、日志 `v31_b_red_stageN.log`、状态 `stages_v31_state.json`；
+**在训练机上从 S1 重跑**（run dir `runs/v31/...`、日志 `v31_b_red_stageN.log`、状态 `stages_v31_state.json`；
 v3 的 S1–S5 成果留在 `runs/v3/` 不动）。
 
 ### 新增/改动一览
@@ -947,8 +947,8 @@ v3 的 S1–S5 成果留在 `runs/v3/` 不动）。
   **手工造赢局调 ppo_update 验证 sil_loss>0**、ante_loss>0、aux 头 4 输出）。
 - 本地 v3.1 全配置烟雾（128 updates）：`boss_swap 976 / reroll_practice 119 / ladder 340+3853+3444 /
   novelty_events 65 万 / sil_loss 22 个 update 非零 / ante_loss 128 个 update 非零`。
-- 租用机重建扩展（`D_GLOBAL=441` 自检通过）+ `tests/test_v31_features.py` 9 passed。
-- v3.1 S1 已在租用机跑起来（`upd=15 step=983,040 sps=5,441`），新指标里 `novelty_events / ante_loss /
+- 训练机重建扩展（`D_GLOBAL=441` 自检通过）+ `tests/test_v31_features.py` 9 passed。
+- v3.1 S1 已在训练机跑起来（`upd=15 step=983,040 sps=5,441`），新指标里 `novelty_events / ante_loss /
   bc_loss / money_loss` 非零；`boss_swap / reroll_practice / ladder` 在 S1 为 0 是**设计如此**
   （S1 的 args 没有 `V3_FAIL_DRIVEN`，这些机制从 S2 起才开）。
 - 自动关机守护已改成盯 `stages_v31_state.json` 的 `b_red/stage7`。
@@ -956,7 +956,7 @@ v3 的 S1–S5 成果留在 `runs/v3/` 不动）。
 ### 顺带清理
 
 本地发现一条 **10:31 启动的旧 v3 本地链**（`runs/v3/b_red/seed42/stage1`，在 4070 上跑到 upd 237），
-它占着扩展文件导致装不上新 `_fast.pyd` ⇒ 已停掉（主训练在租用机，本来就该只有一条）。
+它占着扩展文件导致装不上新 `_fast.pyd` ⇒ 已停掉（主训练在训练机，本来就该只有一条）。
 
 ## 第 14 轮 · 顺序预览（g[441..467]）—— 不重启，S4 起自动生效
 
@@ -997,7 +997,7 @@ v3 的 S1–S5 成果留在 `runs/v3/` 不动）。
 - 单测：Rust `order_preview_sees_hanging_chad_position`（Chad + 同花 → 换位分数必须变，4 passed）；
   Python `test_order_preview_block_is_bounded_and_zero_without_positional_jokers`（不越界、无脏值）
   + `test_order_preview_fires_with_hanging_chad`（**真 ckpt 跑 900 步，必须出现非零** —— 防
-  「又一个恒 0 没人发现」）。本地 90 passed / 1 skipped；租用机 `test_v31_features` 11 passed / 1 skipped。
+  「又一个恒 0 没人发现」）。本地 90 passed / 1 skipped；训练机 `test_v31_features` 11 passed / 1 skipped。
 
 ## 第 15 轮 · v3.1 第一次修订：关掉 SIL + 新颖度奖励，S4 重跑
 
@@ -1086,7 +1086,7 @@ ladder 命中砍半。已把 `--boss-swap-prob 0.35 → 0.15`。
 - S3 结束时 stake-6 eval 8.5%（v3 13.0%）、S4 头三个金注 eval 3.5/3.0/3.5%（v3 4.5/7.0/6.5%）
   —— 这两个差距**不是** SIL/novelty 造成的（关掉后同窗口 ante/win/熵几乎没动），
   现在的候选只剩：`score_margin`（已封顶 + 降系数）、`ante-aux`、`boss-swap 配比`（已降频）。
-- 本地全套测试 **91 passed / 1 skipped**；租用机 `test_v31_features` 12 passed / 1 skipped。
+- 本地全套测试 **91 passed / 1 skipped**；训练机 `test_v31_features` 12 passed / 1 skipped。
 
 ---
 
@@ -1137,7 +1137,7 @@ ladder 命中砍半。已把 `--boss-swap-prob 0.35 → 0.15`。
 就立刻再造一份练习局面（`bs_snap[i]` 在构造时清空、只在决策点那步重新抓 ⇒
 天然保证「每次构造之后先采一个决策点」，不会空转）。
 
-用**真 checkpoint**（`stage4/latest.bak.pt`，金注 6,7,8,8，`min_ante 4`）在租用机上
+用**真 checkpoint**（`stage4/latest.bak.pt`，金注 6,7,8,8，`min_ante 4`）在训练机上
 跑探针（64 env 里 8 个专职 = 12.5%，每 update 4096 步）量到的稳态：
 
 | force | `reroll_practice` | `reroll_force` |

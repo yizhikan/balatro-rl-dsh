@@ -1,4 +1,4 @@
-"""[只读] 租用机 runs/v4 下所有 run 的关键配方字段一览（对齐「从头训练」用）。"""
+"""[只读] 训练机 runs/v4 下所有 run 的关键配方字段一览（对齐「从头训练」用）。"""
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-r"""[v3.2] 把租用机 /tmp/ck_export 里 14 个「阶段 EMA 权重」小检查点拉回本地。
+r"""[v3.2] 把训练机 /tmp/ck_export 里 14 个「阶段 EMA 权重」小检查点拉回本地。
 
 支持断点续传（复用 _remote_get_resume 的 seek 逻辑），逐个计时。
 用法： python src\_remote_get_stage_ckpts.py [--only stage6_best]

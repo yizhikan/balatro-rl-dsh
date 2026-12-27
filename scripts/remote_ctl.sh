@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 租用机上的总控小脚本（避免一层层引号地狱）。
+# 训练机上的总控小脚本（避免一层层引号地狱）。
 #   bash scripts/remote_ctl.sh stop          # 停掉所有训练相关进程
 #   bash scripts/remote_ctl.sh clean         # 清 runs/v3 + 状态文件（准备重跑）
 #   bash scripts/remote_ctl.sh status        # 进程 / GPU / 各链最后一行

@@ -1,4 +1,4 @@
-"""[只读·后台] 每 N 分钟看一次租用机 v4 链的最新 stage，写进 logs/v4_watch.log。
+"""[只读·后台] 每 N 分钟看一次训练机 v4 链的最新 stage，写进 logs/v4_watch.log。
 
 只在本地跑，每次都调 `src/_remote.py`（只读）。发现**新的最好 eval** 会在日志里标 `NEW BEST`。
 

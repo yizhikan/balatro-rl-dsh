@@ -28,8 +28,8 @@ v1 的检查点仍然能用：`load_state_dict_compat` 会缺键保初始化、`
 ## 2. 先看命令（不烧 GPU）
 
 ```powershell
-cd 'D:\DSH Desktop\workplace\balatro-rl'
-. 'D:\DSH Desktop\workplace\balatro-rl\env.ps1'
+cd <仓库根目录>
+. '.\env.ps1'
 python src\train_stages.py --recipe v2 --dry-run                    # 只看 S1–S6 的命令
 python src\train_stages.py --recipe v2 --dry-run --decks b_red      # 加上每牌组微调
 ```
@@ -44,7 +44,7 @@ python src\train_stages.py --recipe v2 --dry-run --decks b_red      # 加上每�
 ## 3. 启动 v2 共享网络（脱离 DSH、断电可续）
 
 ```powershell
-cd 'D:\DSH Desktop\workplace\balatro-rl'
+cd <仓库根目录>
 .\scripts\train_stages_start.ps1 -Recipe v2            # S1 → S6
 .\scripts\train_status.ps1                             # 看进度
 .\scripts\train_stop.ps1                               # 停（随时能停，下次自动续）
@@ -125,7 +125,7 @@ GPU 回到空载 1,765 MiB → 重跑 `train_stages_start.ps1 -Recipe v2`：
 ## 5. 测试时搜索（Phase 4b，推理侧，不用重训）
 
 ```powershell
-cd 'D:\DSH Desktop\workplace\balatro-rl\external\PRNT'
+cd '<仓库根目录>\external\PRNT'
 .\.venv\Scripts\python.exe scripts\eval_search.py ..\..\runs\v2\b_red\stage6\best.pt `
     --split FINAL-3000 --seeds 200 --back b_red --stake 8 `
     --worlds 32 --top-k 6 --min-ante 5 --threshold 0.92 --num-threads 16 `

@@ -1,4 +1,4 @@
-"""[只读] 看租用机 v4 全解冻低 LR 链的进度：各 stage 的 eval 成绩 + 当前步数。
+"""[只读] 看训练机 v4 全解冻低 LR 链的进度：各 stage 的 eval 成绩 + 当前步数。
 
 用法： python src/_remote_run.py scratch_probe/remote_v4_chain_status.py
 """

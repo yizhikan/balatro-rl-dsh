@@ -1,5 +1,5 @@
 ﻿# Balatro RL 项目环境脚本 —— dot-source 使用:  . .\env.ps1
-$root = "D:\DSH Desktop\workplace\balatro-rl"
+$root = $PSScriptRoot
 $env:UV_CACHE_DIR          = "$root\tools\uv-cache"
 $env:UV_PYTHON_INSTALL_DIR = "$root\tools\uv-python"
 $env:UV_TOOL_DIR           = "$root\tools\uv-tools"

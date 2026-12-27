@@ -1,4 +1,4 @@
-"""[本机只读] v3.3 某个阶段的 速度 / eval 序列 / ETA。
+"""[本地只读] v3.3 某个阶段的 速度 / eval 序列 / ETA。
 
 用法： python scratch_probe/local_eta.py [stage3] [总步数上限]
 """

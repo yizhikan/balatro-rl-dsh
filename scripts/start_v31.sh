@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在租用机上把 v3.1 从 S1 起跑，并重置自动关机守护（守护要盯 v3.1 的 state 文件）。
+# 在训练机上把 v3.1 从 S1 起跑，并重置自动关机守护（守护要盯 v3.1 的 state 文件）。
 set -uo pipefail
 ROOT=/root/balatro-rl
 cd "$ROOT"

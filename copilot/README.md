@@ -83,7 +83,7 @@ scripts\run_copilot.bat --device cuda                                      # GPU
 scripts\run_copilot.bat --web-port 8771                                    # 额外再开个网页面板（可选）
 ```
 
-依赖：窗口用 **PySide6-Essentials**（本机已装进 `external\PRNT\.venv`；没装也能跑——会自动退回终端模式）。
+依赖：窗口用 **PySide6-Essentials**（装进 `external\PRNT\.venv` 即可；没装也能跑——会自动退回终端模式）。
 
 ## 小窗显示什么
 
@@ -119,11 +119,11 @@ scripts\run_copilot.bat --web-port 8771                                    # 额
   3. `models\v4_stages\stageC_best_ema.pt` —— stage C（金注 26.0%）
   4. `models\v32_stages\stage7_best_ema.pt` —— v3.2 S7（金注 19.5%）
 - **两个推理后端，数值等价**：
-  - `torch`：`prnt.live_steam.load_policy` + `select_action`（开发机/训练机默认，和训练评测同一套代码）；
+  - `torch`：`prnt.live_steam.load_policy` + `select_action`（默认，和训练评测同一套代码）；
   - `onnx`：`copilot/onnx_policy.py`，onnxruntime 跑 `stageD_onnx/model.onnx`。
     什么时候用它：环境里**没有 torch**（小打包版），或者 `--checkpoint` 直接给 `.onnx` / 那目录，
     或者 `COPILOT_POLICY=onnx`（`=torch` 反过来强制）。
-    一致性自检：`python scripts\verify_onnx_parity.py --states 60`（本机实测 60/60 argmax、top-3 全同，
+    一致性自检：`python scripts\verify_onnx_parity.py --states 60`（实测 60/60 argmax、top-3 全同，
     max|Δlogit| ≈ 8e-5）。
 - v4 的**完整检查点**（73MB，含优化器）不能直接给 `load_policy`（里面有 numpy 对象，`weights_only=True` 会拒绝），
   要先瘦身：`python scripts\slim_ema.py <完整.pt> <输出_ema.pt>`（→ 21.5MB 的精简 EMA）。
@@ -178,7 +178,7 @@ external\PRNT\.venv\Scripts\python.exe copilot\_selftest_buyanduse_offline.py
 external\PRNT\.venv\Scripts\python.exe scripts\verify_onnx_parity.py --states 60
 ```
 
-实测（本机）：转换器 45 步里合法动作 100% 一致、观测只有隐藏替身维度不同；
+实测：转换器 45 步里合法动作 100% 一致、观测只有隐藏替身维度不同；
 自动接管 30/30 步、`sync_failures=0`；`BuyAndUse` 正确拆成 `buy` → `use`。
 
 ## 打包给别人用（**小包，不带 torch**）

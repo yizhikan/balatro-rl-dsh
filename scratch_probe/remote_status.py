@@ -1,4 +1,4 @@
-"""[只读] 租用机当前状态总览：进程 / 进度 / 速度 / ETA / 阶段状态 / 显存。"""
+"""[只读] 训练机当前状态总览：进程 / 进度 / 速度 / ETA / 阶段状态 / 显存。"""
 from __future__ import annotations
 
 import json

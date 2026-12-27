@@ -1,4 +1,4 @@
-"""[只读] 租用机 v4 链：当前 stage 的日志尾巴 + 进程 + 步数进度。
+"""[只读] 训练机 v4 链：当前 stage 的日志尾巴 + 进程 + 步数进度。
 
 用法： python src/_remote_run.py scratch_probe/remote_v4_tail.py
 """
