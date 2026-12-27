@@ -17,11 +17,12 @@
 | 体积 | 解压 170MB / **zip 74MB**（onnxruntime 44 + PySide6 精简 36 + numpy 24 + Python 19 + ONNX 权重 17 + `.pyd` 7 + mod 9） |
 | 推理 | ONNX + onnxruntime（CPU），单次前向约 20–30ms；与 torch 版数值一致（60 个真局面 argmax / top-3 全同，max│Δlogit│≈8e-5） |
 
-## 小窗长什么样
+## 演示 + 小窗长什么样
 
-![Balatro 助手小窗](docs/assistant_screenshot.png)
+[![Balatro 助手演示](docs/assistant_demo.gif)](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)
 
-真实界面（截图脚本 `scripts\make_screenshot.py`：拿**真权重**在一局假对局上跑，不用开游戏）：
+↑ 真实对局录屏（1:39 / 1440p，Release 附件 [`assistant_demo.mp4`](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)，点开看完整的）。
+上面这段是 36–46 秒那 10 秒（大盲注，右边就是助手小窗）。
 
 - **顶栏**：置顶开关 + 状态灯（`等你操作` / `已同步` / `重建失败` / `出错` / `连接中`）
 - **按钮行**：**一键接管**（模型自己打，再点暂停）/ **开始新局**（牌组 + 注级在下面选）/ **循环测试**（自动打完 → 自动开新局 → 循环，专抓自动接管的 bug）

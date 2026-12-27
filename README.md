@@ -27,7 +27,9 @@
 模型走 **ONNX + onnxruntime（不带 torch）**，所以整个包解压 170MB / zip 74MB；
 mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `run.bat` 即可。
 
-![Balatro 助手小窗](docs/assistant_screenshot.png)
+[![Balatro 助手演示](docs/assistant_demo.gif)](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)
+
+<sub>↑ 点开看**完整录屏**（1:39 / 1440p）：[`assistant_demo.mp4`](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)（27MB，在 Release 附件里）</sub>
 
 ---
 

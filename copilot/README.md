@@ -4,10 +4,11 @@
 
 **打开就是一个置顶小窗**（Qt 原生窗口，不是浏览器、不是终端），随你的游戏实时刷新。
 
-![Balatro 助手小窗](../docs/assistant_screenshot.png)
+[![Balatro 助手演示](../docs/assistant_demo.gif)](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)
 
-> 这张截图用真权重在一局假对局上跑出来的（`python scripts\make_screenshot.py`，不用开游戏）。
+> ↑ 点开看完整录屏（1:39 / 1440p，Release 附件 `assistant_demo.mp4`）。
 > 下载 / 更新日志见 [`RELEASE_v0.1.0.md`](../RELEASE_v0.1.0.md)。当前默认权重是 **v4 链 stage D**（金注 31.5%）。
+> 想要静帧截图：`python scripts\make_screenshot.py`（用真权重在假对局上跑，不用开游戏）。
 
 ```
 你点鼠标  ──►  BalatroBot mod（本地 JSON-RPC 127.0.0.1:12346）
