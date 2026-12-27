@@ -413,7 +413,7 @@ uv run python -m prnt.live_steam --checkpoint runs/stage1/latest.pt
    配套启动器 `src\train_auto.py` 自动 `--resume` 并崩溃自动重试。
    4 项真测（强杀 / 自动续训 / guard / 损坏回退）全部通过。
 
-### 13.5 复现命令
+### 13.5 命令
 
 ```powershell
 . .\env.ps1

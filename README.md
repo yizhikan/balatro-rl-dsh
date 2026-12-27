@@ -71,7 +71,7 @@ S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
 - 训练里还会给「通关后继续打到 ante 10」的奖励（`--endless-train --post-win-ante-cap 10`），
   但**胜率统计只看到 ante-8 通关**这一步（= 上表口径）
 
-### ⚠️ 一个必须说明的口径问题（`won` 判定，只影响 v1–v3.2）
+### ⚠️ `won` 口径（只影响 v1–v3.2）
 
 **上面 v1–v3.2 的金注胜率都偏高了一点**（**v4 不受影响**，见上）：`jackdaw-core` 照搬了原版 Balatro Lua 的语义
 （`G.GAME.won` 在 `game_over` 判定**之前**就置 true ⇒ **输给 Ante-8 Boss 时 `won` 也是 true**），
@@ -115,7 +115,7 @@ outcome 辅助头（额外预测「当前盲注会不会过」）、future-reado
 （v3.1 加过的 SIL / novelty / 反事实 BC / 专职 reroll env 等一圈探针结论写在 `V3_PLAN.md`，
 最终被判定「加多了反而乱」，v3.2 只留三样后 S6/S7 才抬到 24–28%。）
 
-**吞吐（方便别人估算复现预算）**：
+**吞吐**：
 - 单牌组训练 **~2.5–3.7k sps**（`roll ~11–14s + upd ~4–15s`）：一段 20M 步约 1 小时，
   1.3B 步约 3.5–4 天（4090 级显卡）；v3.2 实际跑到 780M（S7 60%）停。
 - **瓶颈在 CPU 不在显卡**：实测 `env.step` 占 67.6%（53ms）、`forward` 15.5ms、GPU 利用率只有 **6–7%**
@@ -149,7 +149,7 @@ V3_用户要求清单.md       用户提的每一项要求 → 落地位置
 models/README.md         权重不在仓库里（说明 + 用法）
 ```
 
-## 怎么跑（复现）
+## 怎么跑
 
 ```powershell
 # Windows（v3.2 单牌组，一块 8GB 显卡就够）
@@ -178,16 +178,10 @@ bash scripts/train_stages_start.sh --recipe v3.2 --deck b_red
 - 观测：`D_GLOBAL 467`（v3.2）/ `479`（v3.3+，多了 12 维历史统计）；`D_PRIV 86`、`D_TOKEN 34`、
   `D_PREVIEW 18`、`MAX_TOKENS 54`、`NUM_SUBSETS 637`、`ACTION_DIM 1377`、`HANDLE_WINDOW 10`
 
-## 没进仓库的东西（`.gitignore` 里逐条写着）
-
-- `*.pt` / `models/**`（只留 `models/README.md`）、`runs/`、`logs/`、`eval/`、`*.zip`
-- `tools/`、`.venv/`、`external/PRNT/target/`、`__pycache__`（本地工具链与构建缓存）
-- `scratch_v4/`（v4 的工作目录）、`V33_STRUCT_PLAN.md` / `V33D_DISTILL_PLAN.md`（v3.3 / v3.3d）
-
 ## 许可 / 致谢
 
 - [PRNT](https://github.com/njiedev/PRNT)（MIT）—— 训练器、网络、观测/动作空间、种子面板；
-  本文的 v1 数字就是 PRNT 六阶段配方跑出来的，后面的 v2/v3/v3.2 都在它上面改。
+  v1 的数字就是 PRNT 六阶段配方跑出来的，v2/v3/v3.2 都在它上面改。
 - [jackdaw](https://github.com/TylerFlar/jackdaw-balatro)（MIT）—— Balatro 1.0.1o 引擎的 Rust 移植
   （`crates/jackdaw-v0.3.2/` 是 vendored 副本，带两处补丁：Boss 候选哨兵、`won` 判定见上文）。
 - 模型设计参考 [AlphaDefect](https://arxiv.org/abs/2611.31076)（STS2）与

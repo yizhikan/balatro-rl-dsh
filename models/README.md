@@ -33,7 +33,7 @@
 
 1. 自己按文档重训（v3.2 的配方：`python src/train_stages.py --recipe v3.2 --deck b_red`，
    ~300–800M 步；见 `V3_PLAN.md` / `V2_TRAINING.md` 里的命令与时间估算）；
-2. 或者直接找作者要（`yizhikan`）。
+2. 或者直接找 `yizhikan` 要。
 
 ## 权重怎么被用（代码侧）
 

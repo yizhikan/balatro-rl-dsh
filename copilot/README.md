@@ -52,7 +52,7 @@
      **不会**把在打的局冲掉（`copilot/advisor.py` 的 `resume_saved()`）。
    你要是**已经打到一半**（任何阶段：出牌中、商店、卡包、结算都行），它直接挂上你这一局（只读，不干扰）。
 4. 保持游戏在运行（退出到主菜单后 BalatroBot 读不到 `gamestate`，面板会显示等你）。
-5. **建议**：把你的 Balatro 设成「窗口化」或「无边框窗口」——全屏独占时系统可能压住任何浮窗。
+5. Balatro 设成「窗口化」或「无边框窗口」——全屏独占时系统可能压住浮窗。
 
 启动：
 
@@ -149,7 +149,7 @@ scripts\run_copilot.bat --web-port 8771                                    # 额
 | 主菜单一键开新局失败 | 主菜单时 `G.GAME.viewed_back` 是 nil，`start.lua` 原版直接索引会抛错 | `start.lua` 加了 nil 判断 |
 | 通关后立刻兑现崩 | 同第一条（`won` 时结算动画还在播） | 同第一条 + 助手 `_win_hold`：看到通关就停手，等你点一次「一键接管」 |
 
-## 已知限制（诚实说明）
+## 已知限制
 
 1. **隐藏信息用替身**：抽牌堆顺序、RNG 内部状态、还没翻开的牌都读不到（mod 的 gamestate 里也没有），
    重建时按「新开局/上一次的替你猜」补。这只影响玩家本来也看不见的东西；**合法动作和观测是逐位一致的**。
@@ -181,7 +181,7 @@ external\PRNT\.venv\Scripts\python.exe scripts\verify_onnx_parity.py --states 60
 实测：转换器 45 步里合法动作 100% 一致、观测只有隐藏替身维度不同；
 自动接管 30/30 步、`sync_failures=0`；`BuyAndUse` 正确拆成 `buy` → `use`。
 
-## 打包给别人用（**小包，不带 torch**）
+## 打包（小包，不带 torch）
 
 ```powershell
 # 首次装两个打包期依赖（只有打包机需要）
@@ -219,4 +219,4 @@ powershell -File scripts\build_copilot.ps1
  完全不需要 Python/Qt/PyTorch；我们要做到那个量级得把前向和 UI 都换成 Rust。）
 
 `boot.py` 里 `install_mods()` 会从 `tools\mods\` 自动装 mod（缺什么补什么），
-所以别人下载解压后**双击 run.bat 就行**，不用手拷任何文件夹。
+下载解压后**双击 run.bat 就行**，不用手拷任何文件夹。
