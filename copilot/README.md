@@ -7,7 +7,8 @@
 [![Balatro 助手演示](../docs/assistant_demo.gif)](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)
 
 > ↑ 点开看完整录屏（1:39 / 1440p，Release 附件 `assistant_demo.mp4`）。
-> 下载 / 更新日志见 [`RELEASE_v0.1.0.md`](../RELEASE_v0.1.0.md)。当前默认权重是 **v4 链 stage D**（金注 31.5%）。
+> 下载 / 更新日志见 [Release](https://github.com/yizhikan/balatro-rl-dsh/releases)（v0.2.0 是最新）。
+> 当前默认权重是 **v4 链 stage F**（红牌组金注 38.5%）。
 > 想要静帧截图：`python scripts\make_screenshot.py`（用真权重在假对局上跑，不用开游戏）。
 
 ```
@@ -114,14 +115,16 @@ scripts\run_copilot.bat --web-port 8771                                    # 额
 - 所以 `models\v32_stages\*.pt`（v3.2）、`runs\v33d\...`（v3.3d）、v4 全解冻链的权重都能直接喂进来；
   只有「输入/动作空间语义本身变了」才需要动 `prnt.live_steam`。
 - **默认权重按优先级取**（`copilot.DEFAULT_WEIGHTS`）：
-  1. `models\v4_stages\stageD_best_ema.pt` —— v4 全解冻低 LR 链 **stage D（金注 31.5%，63/200，95%CI 25.5–38.2%）**，
-     step 1,094,451,200，5,324,875 参数、4 层 / 81 个价值分箱 / 值域 [-0.5, 11.5]（`--checkpoint` 可换）
-  2. `models\v4_stages\stageD_onnx\model.onnx` —— 同一个 stage D 的 ONNX 版（**小打包版用这个**，见下面「打包」）
-  3. `models\v4_stages\stageC_best_ema.pt` —— stage C（金注 26.0%）
-  4. `models\v32_stages\stage7_best_ema.pt` —— v3.2 S7（金注 19.5%）
+  1. `models\v4_stages\stageF_best_ema.pt` —— v4 全解冻低 LR 链 **stage F（红牌组金注 38.5%，77/200，95%CI 32.0–45.4%）**，
+     step 1,300,889,600，5,324,875 参数、4 层 / 81 个价值分箱 / 值域 [-0.5, 11.5]（`--checkpoint` 可换）
+  2. `models\v4_stages\stageF_onnx\model.onnx` —— 同一个 stage F 的 ONNX 版（**小打包版用这个**，见下面「打包」）
+  3. `models\v4_stages\stageD_best_ema.pt` —— stage D（金注 31.5%，63/200，95%CI 25.5–38.2%）
+  4. `models\v4_stages\stageD_onnx\model.onnx` —— stage D 的 ONNX 版
+  5. `models\v4_stages\stageC_best_ema.pt` —— stage C（金注 26.0%）
+  6. `models\v32_stages\stage7_best_ema.pt` —— v3.2 S7（金注 19.5%）
 - **两个推理后端，数值等价**：
   - `torch`：`prnt.live_steam.load_policy` + `select_action`（默认，和训练评测同一套代码）；
-  - `onnx`：`copilot/onnx_policy.py`，onnxruntime 跑 `stageD_onnx/model.onnx`。
+  - `onnx`：`copilot/onnx_policy.py`，onnxruntime 跑 `stageF_onnx/model.onnx`。
     什么时候用它：环境里**没有 torch**（小打包版），或者 `--checkpoint` 直接给 `.onnx` / 那目录，
     或者 `COPILOT_POLICY=onnx`（`=torch` 反过来强制）。
     一致性自检：`python scripts\verify_onnx_parity.py --states 60`（实测 60/60 argmax、top-3 全同，
@@ -190,10 +193,10 @@ external\PRNT\.venv\Scripts\python.exe -m pip install pyinstaller onnxruntime
 
 # 权重先导成 ONNX（约 20 秒；只在换权重时做一次）
 external\PRNT\.venv\Scripts\python.exe scripts\export_onnx_policy.py `
-    --checkpoint models\v4_stages\stageD_best_ema.pt `
-    --out models\v4_stages\stageD_onnx\model.onnx
+    --checkpoint models\v4_stages\stageF_best_ema.pt `
+    --out models\v4_stages\stageF_onnx\model.onnx
 
-# 打包（onedir，无黑框）
+# 打包（onedir，无黑框；默认用 models\v4_stages\stageF_onnx）
 powershell -File scripts\build_copilot.ps1
 # 产物：dist\BalatroAssistant\（BalatroAssistant.exe + run.bat + 权重 + mods + 使用说明.txt）
 #       压成 zip 就是 dist\BalatroAssistant.zip
@@ -208,7 +211,7 @@ powershell -File scripts\build_copilot.ps1
 | PySide6 精简到 QtCore/QtGui/QtWidgets（去掉 `opengl32sw.dll`、翻译、图片插件…） | 36 MB |
 | numpy（含 openblas） | 24 MB |
 | Python 运行时 | 19 MB |
-| **ONNX 权重 stage D** | 17 MB |
+| **ONNX 权重 stage F** | 16.8 MB |
 | `jackdaw/_core.pyd` + `prnt/_fast.pyd` | 7 MB |
 | 游戏侧 mod 三件套（Lovely 注入器 + smods + balatrobot） | 9 MB |
 | **合计** | **≈ 170 MB（zip 后 ≈ 74 MB）** |

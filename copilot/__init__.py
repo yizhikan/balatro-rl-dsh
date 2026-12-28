@@ -12,10 +12,12 @@ __all__ = ["advisor", "server", "default_checkpoint", "DEFAULT_WEIGHTS"]
 
 _ROOT = Path(__file__).resolve().parent.parent
 
-#: 默认权重（按优先级）：v4 全解冻链 stage D（金注 31.5%）优先，其次 stage C、v3.2 的 S7/S6。
-#: `.pt` 是 torch 版权重（开发/训练机上有 torch 时用）；`stageD_onnx/model.onnx` 是小打包版
+#: 默认权重（按优先级）：v4 全解冻链 stage F（金注 38.5%）优先，其次 stage D、stage C、v3.2 的 S7/S6。
+#: `.pt` 是 torch 版权重（开发/训练机上有 torch 时用）；`stageF_onnx/model.onnx` 是小打包版
 #: （不带 torch，走 onnxruntime —— 数值和 .pt 完全一致，见 `copilot/onnx_policy.py`）。
 DEFAULT_WEIGHTS = (
+    "models/v4_stages/stageF_best_ema.pt",
+    "models/v4_stages/stageF_onnx/model.onnx",
     "models/v4_stages/stageD_best_ema.pt",
     "models/v4_stages/stageD_onnx/model.onnx",
     "models/v4_stages/stageC_best_ema.pt",

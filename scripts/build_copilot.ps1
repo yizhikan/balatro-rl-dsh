@@ -2,7 +2,7 @@
 #
 # 为什么不带 torch：光 `torch_cpu.dll` 就 295MB（CUDA 版 3GB），
 # 而推理只需要「一次前向」。所以模型走 **ONNX + onnxruntime**（~40MB）：
-#   · 权重  stageD_onnx/model.onnx（17.7MB，和 .pt 数值一致，见 scripts/verify_onnx_parity.py）
+#   · 权重  stageF_onnx/model.onnx（16.8MB，和 .pt 数值一致，见 scripts/verify_onnx_parity.py）
 #   · 运行时 onnxruntime + numpy + PySide6（精简 Qt）+ jackdaw/prnt 的 .pyd（7MB）
 #   · 游戏侧 mod 三件套（tools\mods，~3MB）
 # 目标：整包 ~200MB 上下、压缩后 ~90MB（对比：带 torch 的版本 600MB~2.5GB）。
@@ -11,11 +11,11 @@
 #   external\PRNT\.venv\Scripts\python.exe -m pip install pyinstaller onnxruntime
 #   （torch 只在「导出 ONNX」时用得到：scripts\export_onnx_policy.py）
 #
-# 用法：  powershell -File scripts\build_copilot.ps1 [-OnnxDir models\v4_stages\stageD_onnx] [-Name BalatroAssistant]
+# 用法：  powershell -File scripts\build_copilot.ps1 [-OnnxDir models\v4_stages\stageF_onnx] [-Name BalatroAssistant]
 # 产物：  dist\BalatroAssistant\  （BalatroAssistant.exe + run.bat + 权重 + mods + 使用说明.txt）
 #
 param(
-    [string]$OnnxDir = "models\v4_stages\stageD_onnx",
+    [string]$OnnxDir = "models\v4_stages\stageF_onnx",
     [string]$Name = "BalatroAssistant",
     [switch]$Console              # 调试用：保留黑框（能看到报错）
 )
@@ -58,12 +58,13 @@ $argsList = @(
     "--hidden-import", "copilot.ui_qt"
 )
 # 数据文件：JSON 表 + ONNX 权重（有才加）
+$onnxDst = "models\v4_stages\" + (Split-Path $OnnxDir -Leaf)
 $data = @(
     "copilot\defs.json;copilot",
     "copilot\names_zh.json;copilot",
     "copilot\ui.html;copilot",
-    "$OnnxDir\model.onnx;models\v4_stages\stageD_onnx",
-    "$OnnxDir\policy.json;models\v4_stages\stageD_onnx"
+    "$OnnxDir\model.onnx;$onnxDst",
+    "$OnnxDir\policy.json;$onnxDst"
 )
 foreach ($d in $data) {
     $src = ($d -split ";")[0]

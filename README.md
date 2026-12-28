@@ -4,8 +4,8 @@
 网络就是 PRNT 的 Entity Transformer（4 层、d_model 256；v3.2 约 4.4M 参数，
 **v4 的 81 值分箱版 5,324,875 参数**），训练是双时间尺度 SMDP PPO（Muon + AdamW）+ EMA + HL-Gauss 双值头。
 
-> **本仓库现在最好的成绩是 v4**：`v4 全解冻低 LR 链` 的 **stage D best EMA**，
-> 红牌组 · 金注 **31.5%（63/200，95%CI 25.5–38.2%）**。
+> **本仓库现在最好的成绩是 v4**：`v4 全解冻低 LR 链` 的 **stage F best EMA**，
+> 红牌组 · 金注 **38.5%（77/200，95%CI 32.0–45.4%）**（stage D 是 31.5%，E 最好 37.5%）。
 > 口径 = **打赢第 8 面（底注 8）Boss 才算通关、赢了就停不进无尽**（贪心、隐藏牌 mask、固定种子面板），
 > 而且是**修好 `won` 判定之后**量的（见「⚠️ 口径问题」）。这个权重就是「Balatro 助手」的默认权重。
 >
@@ -19,11 +19,11 @@
 
 ## 附：Balatro 助手（置顶小窗，v4 权重 · 一键包）
 
-> **下载**：[`BalatroAssistant.zip`](https://github.com/yizhikan/balatro-rl-dsh/releases)（74MB，解压 170MB）
-> **说明**：[`RELEASE_v0.1.0.md`](RELEASE_v0.1.0.md) ｜ **源码/原理**：[`copilot/README.md`](copilot/README.md)
+> **下载**：[`BalatroAssistant.zip`](https://github.com/yizhikan/balatro-rl-dsh/releases/latest)（74MB，解压 170MB）
+> **说明**：[Release v0.2.0](https://github.com/yizhikan/balatro-rl-dsh/releases/tag/v0.2.0) ｜ [`RELEASE_v0.1.0.md`](RELEASE_v0.1.0.md) ｜ **源码/原理**：[`copilot/README.md`](copilot/README.md)
 
 一个置顶小窗，在你打 Balatro 时实时给「下一步最佳行动」（也能点「一键接管」让它自己打）。
-用的是 **v4 全解冻低 LR 链 stage D 的 best EMA**（红牌组 · 金注 **31.5%（63/200）**，5,324,875 参数），
+用的是 **v4 全解冻低 LR 链 stage F 的 best EMA**（红牌组 · 金注 **38.5%（77/200，95%CI 32.0–45.4%）**，5,324,875 参数），
 模型走 **ONNX + onnxruntime（不带 torch）**，所以整个包解压 170MB / zip 74MB；
 mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `run.bat` 即可。
 
@@ -48,14 +48,16 @@ mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `
 | **v2** | 320M 步（`b_red` 单牌组，6 层） | 91.0% | — | 11.5%（400 局） |
 | **v3** | 1.3B 配方（跑了大半） | — | — | 11.0%（S6，DEV-200） |
 | **v3.2** | 780M / 1.3B（S7 停在 60%） | — | **16.5%**（3000 局，306.7M 步的 ckpt） | **25.0%**（S6 best）→ **28.5%**（S7 best） |
-| **v4**（当前最好） | 1.09B 步（**全解冻低 LR 链 A→D**，6 段里的第 4 段） | — | — | **31.5%**（D best / DEV-500 **200 局**，均值 25.3%） |
+| **v4**（当前最好） | 1.30B 步（**全解冻低 LR 链 A→F**，6 段里的第 6 段收尾） | — | — | **38.5%**（F best / DEV-500 **200 局**，最近 4 发均值 35.6%；D best 是 31.5%、E best 37.5%） |
 
 对照公开基线：
 - [PRNT](https://github.com/njiedev/PRNT)：金注 17.7% ± 1.4%（3000 局）、白注 92.9% ± 1.3%；`b_red` 单牌组金注 14.0%。
   我们 v3.2 的 `b_red` 是 **18.5%**（200 局）对 PRNT 的 14.0% ——单牌组超过，全牌组平均还差 ~1pp。
 - [barlo v2](https://github.com/nickzltk/barlo)（同口径：贪心 / 无搜索 / 隐藏牌 mask / **停在 ante-8 通关**）：
   红牌组 · 金注 **37.4%（187/500）与 35.0%（350/1000）**，15 牌组平均 37.4%（2808/7500）。
-  ⇒ 我们 v4 stage D 的 31.5% 还差 **4–6 个点**。
+  ⇒ 我们 v4 stage F 的 **38.5%**（红牌组）已经略高于 barlo 的红牌组（37.4% / 35.0%）；
+  但 barlo 那个是**全 15 牌组平均 37.4%**，我们这条链只训了 `b_red`，**全 15 牌组还没对齐**
+  （38.5% 那份权重在全 15 牌组 × 14 seed = 210 局的基线是 **15.24%**，见 v6 联合训练那条线）。
 
 另外：v3.2 在 `DEV-200` 上的金注曲线是
 `… 6.5 → 7.5 → 8.5 → 10.5 → 13 → 16 → 20 → 24 → 25 → 28.5%`（S4→S7，S4 收尾才 7.0%）。
@@ -67,7 +69,9 @@ S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
   LR `3.125e-5 / 3.125e-5 → 7.8125e-6`、每段 `--resume` 取上段 `best.pt`；`b_red` 单牌组，
   `--stakes` 从 1 一路爬到全金注，**81 个价值分箱**（值域 [-0.5, 11.5]）、5,324,875 参数
 - 各段进展（每段 `DEV-500` 200 局，贪心）：A 15.3%（最好 18.0%）→ B 18.2%（22.0%）→
-  C 22.3%（26.0%）→ **D 25.3%（最好 31.5%，63/200，mean ante 6.18，max ante 9）**；E、F 还在训练中（结果待出）
+  C 22.3%（26.0%）→ D 25.3%（最好 31.5%，63/200，mean ante 6.18，max ante 9）→
+  E 最好 **37.5%**（75/200，mean ante 6.42）→ **F best 38.5%（77/200，95%CI 32.0–45.4%，mean ante 6.46，max ante 9）**；
+  F 段还在跑（长尾，LR plateau 地板放到 1/32）
 - **口径**：**只有真打赢第 8 面 Boss 才置 `won`** —— 修复（`round.rs`）12-24 18:42、`_fast.so` 重编 12-24 18:44，
   而 v4 链 12-26 23:34 才起跑 ⇒ **v4 的 eval 全是修好之后的口径，不含下面那笔虚高**
 - 训练里还会给「通关后继续打到 ante 10」的奖励（`--endless-train --post-win-ante-cap 10`），
