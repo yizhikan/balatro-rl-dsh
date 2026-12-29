@@ -6,6 +6,10 @@ onnxruntime 解压后 ~40MB，ONNX 权重 17MB —— 打包体积能小一个�
 导出：`scripts/export_onnx_policy.py --checkpoint ... --out <dir>/model.onnx`
 数值：导出脚本会用真观测逐位对比 torch 和 onnxruntime（本地实测 max|Δlogit| ≈ 2e-5，
       argmax 完全一致），推理数学和 `prnt.live_steam.select_action` 一模一样。
+
+v6 的权重在同一个目录里还带一个 `macro_head.onnx`（宏观决策头，见 `copilot/macro.py`）：
+有它的话 `final_logits()` 会按宏观规则把宏观决策行（选盲注/商店/卡包）的分布换成
+候选集上的宏观策略；没有就原样返回主干 logits（v4 及更早的权重走这条）。
 """
 from __future__ import annotations
 
@@ -14,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from copilot import macro as macro_mod
 
 #: ONNX 的输入名（顺序和导出脚本一致）
 INPUT_NAMES = (
@@ -54,6 +60,7 @@ def resolve(checkpoint: str | Path | None) -> Path | None:
       · `<...>/model.onnx`              → 它自己
       · `<...>/stageD_onnx`（目录）      → 目录里的 model.onnx
       · `<...>/stageD_best_ema.pt`      → 同级的 `stageD_onnx/model.onnx`
+        也认「上一级的 `<目录名>_onnx`」：`models/v6/best_v6.pt` → `models/v6_onnx/model.onnx`
     """
     if checkpoint is None:
         return None
@@ -79,6 +86,7 @@ def resolve(checkpoint: str | Path | None) -> Path | None:
         for cand in (
             p.parent / f"{base}_onnx" / "model.onnx",
             p.parent / f"{base}" / "model.onnx",
+            p.parent.parent / f"{p.parent.name}_onnx" / "model.onnx",
         ):
             if cand.is_file():
                 return cand
@@ -116,12 +124,26 @@ class OnnxPolicy:
             str(path), sess_options=opts, providers=["CPUExecutionProvider"]
         )
         self._names = [i.name for i in self.session.get_inputs()]
+        # v6：同一目录里的宏观头（有就挂上；v4 及更早的权重没有这个文件）
+        self.macro: macro_mod.MacroHook | None = None
+        macro_path = macro_mod.resolve_macro(path)
+        if macro_path is not None:
+            self.macro = macro_mod.MacroHook(macro_path)
+            self.meta["macro_head"] = str(macro_path)
+            self.meta["weight_source"] = f"{self.meta.get('weight_source', 'onnx')}+macro"
 
     def logits(self, obs: dict[str, np.ndarray], mask: np.ndarray) -> np.ndarray:
-        """跑一次前向，返回 (action_dim,) 的 masked logits。"""
+        """跑一次前向，返回 (action_dim,) 的 masked logits（主干那一层）。"""
         f = self._feed(obs, mask)
         out = self.session.run(None, f)[0]
         return np.asarray(out[0], dtype=np.float32)
+
+    def final_logits(self, obs: dict[str, np.ndarray], mask: np.ndarray) -> np.ndarray:
+        """这个局面真正用的 logits：主干 + （宏观决策行）宏观头的候选重排。"""
+        base = self.logits(obs, mask)
+        if self.macro is None:
+            return base
+        return self.macro.apply(base, obs, mask)
 
     def _feed(self, obs: dict[str, np.ndarray], mask: np.ndarray) -> dict[str, np.ndarray]:
         m = np.asarray(mask).reshape(1, -1).astype(np.bool_)
@@ -149,13 +171,37 @@ def select_action_onnx(
     top_k: int = 3,
 ) -> tuple[int, list[tuple[int, float]]]:
     """跟 `prnt.live_steam.select_action` 一模一样的选取逻辑（只是换成 numpy/ORT）。"""
+    return select_action_from_logits(
+        policy.final_logits(obs, np.asarray(filtered_mask).reshape(-1)),
+        filtered_mask,
+        greedy=greedy,
+        temperature=temperature,
+        rng=rng,
+        top_k=top_k,
+    )
+
+
+def select_action_from_logits(
+    logits: np.ndarray,
+    filtered_mask: np.ndarray,
+    *,
+    greedy: bool = True,
+    temperature: float = 1.0,
+    rng: np.random.Generator | None = None,
+    top_k: int = 3,
+) -> tuple[int, list[tuple[int, float]]]:
+    """给定一整行 logits，按 mask 内 softmax 取 top-k / 贪心动作。
+
+    torch 路 + 宏观头也用这一份（见 `copilot/advisor.py::_select`）——
+    两个后端必须走同一套概率/取整逻辑，否则「建议」和「接管」会对不上。
+    """
     mask = np.asarray(filtered_mask).reshape(-1)
     legal_ids = np.flatnonzero(mask.astype(np.bool_))
     if legal_ids.size == 0:
         raise RuntimeError("No legal BalatroBot actions available in filtered action_mask")
 
-    logits = policy.logits(obs, mask)
     temp = max(float(temperature), 1e-4)
+    logits = np.asarray(logits, dtype=np.float32).reshape(-1)
     z = logits.astype(np.float64) / temp
     z -= z.max()  # 和 torch.softmax 一样先减最大值，数值稳定
     e = np.exp(z)

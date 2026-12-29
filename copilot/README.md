@@ -7,8 +7,8 @@
 [![Balatro 助手演示](../docs/assistant_demo.gif)](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)
 
 > ↑ 点开看完整录屏（1:39 / 1440p，Release 附件 `assistant_demo.mp4`）。
-> 下载 / 更新日志见 [Release](https://github.com/yizhikan/balatro-rl-dsh/releases)（v0.2.0 是最新）。
-> 当前默认权重是 **v4 链 stage F**（红牌组金注 38.5%）。
+> 下载 / 更新日志见 [Release](https://github.com/yizhikan/balatro-rl-dsh/releases)（**v0.3.0 是最新**）。
+> 当前默认权重是 **v6**（红牌组金注 **40.5%**，81/200）：v4 链 stage F 的主干 + 一个宏观决策头。
 > 想要静帧截图：`python scripts\make_screenshot.py`（用真权重在假对局上跑，不用开游戏）。
 
 ```
@@ -115,22 +115,34 @@ scripts\run_copilot.bat --web-port 8771                                    # 额
 - 所以 `models\v32_stages\*.pt`（v3.2）、`runs\v33d\...`（v3.3d）、v4 全解冻链的权重都能直接喂进来；
   只有「输入/动作空间语义本身变了」才需要动 `prnt.live_steam`。
 - **默认权重按优先级取**（`copilot.DEFAULT_WEIGHTS`）：
-  1. `models\v4_stages\stageF_best_ema.pt` —— v4 全解冻低 LR 链 **stage F（红牌组金注 38.5%，77/200，95%CI 32.0–45.4%）**，
-     step 1,300,889,600，5,324,875 参数、4 层 / 81 个价值分箱 / 值域 [-0.5, 11.5]（`--checkpoint` 可换）
-  2. `models\v4_stages\stageF_onnx\model.onnx` —— 同一个 stage F 的 ONNX 版（**小打包版用这个**，见下面「打包」）
-  3. `models\v4_stages\stageD_best_ema.pt` —— stage D（金注 31.5%，63/200，95%CI 25.5–38.2%）
-  4. `models\v4_stages\stageD_onnx\model.onnx` —— stage D 的 ONNX 版
-  5. `models\v4_stages\stageC_best_ema.pt` —— stage C（金注 26.0%）
-  6. `models\v32_stages\stage7_best_ema.pt` —— v3.2 S7（金注 19.5%）
+  1. `models\v6_onnx\model.onnx` —— **v6**（红牌组金注 **40.5%**，81/200）：主干是 v4 链 stage F
+     （5,324,875 参数 / 4 层 / 81 个价值分箱 / 值域 [-0.5, 11.5]），外加一个宏观决策头
+     （`v6_onnx\macro_head.onnx`，2,961,606 参数 / d192）。**小打包版用这个**（见下面「打包」）
+  2. `models\v6\best_v6_ema.pt` —— 同一份 v6 的 torch 版权重（33.4 MB 精简 EMA，step 1,310,720,000 / upd 20,000）
+  3. `models\v4_stages\stageF_best_ema.pt` —— v4 全解冻低 LR 链 **stage F**（金注 38.5%，77/200，95%CI 32.0–45.4%），
+     step 1,300,889,600，5,324,875 参数（`--checkpoint` 可换）
+  4. `models\v4_stages\stageF_onnx\model.onnx` —— 同一个 stage F 的 ONNX 版
+  5. `models\v4_stages\stageD_best_ema.pt` —— stage D（金注 31.5%，63/200，95%CI 25.5–38.2%）
+  6. `models\v4_stages\stageD_onnx\model.onnx` —— stage D 的 ONNX 版
+  7. `models\v4_stages\stageC_best_ema.pt` —— stage C（金注 26.0%）
+  8. `models\v32_stages\stage7_best_ema.pt` —— v3.2 S7（金注 19.5%）
 - **两个推理后端，数值等价**：
-  - `torch`：`prnt.live_steam.load_policy` + `select_action`（默认，和训练评测同一套代码）；
-  - `onnx`：`copilot/onnx_policy.py`，onnxruntime 跑 `stageF_onnx/model.onnx`。
+  - `torch`：`prnt.live_steam.load_policy` + `select_action`（和训练评测同一套代码）；
+  - `onnx`：`copilot/onnx_policy.py`，onnxruntime 跑 `model.onnx`（+ 有就挂上 `macro_head.onnx`）。
     什么时候用它：环境里**没有 torch**（小打包版），或者 `--checkpoint` 直接给 `.onnx` / 那目录，
     或者 `COPILOT_POLICY=onnx`（`=torch` 反过来强制）。
     一致性自检：`python scripts\verify_onnx_parity.py --states 60`（实测 60/60 argmax、top-3 全同，
-    max|Δlogit| ≈ 8e-5）。
-- v4 的**完整检查点**（73MB，含优化器）不能直接给 `load_policy`（里面有 numpy 对象，`weights_only=True` 会拒绝），
-  要先瘦身：`python scripts\slim_ema.py <完整.pt> <输出_ema.pt>`（→ 21.5MB 的精简 EMA）。
+    主干 max|Δlogit| ≈ 6.5e-5、宏观行候选内 ≈ 1e-5）。
+- **v6 的宏观决策头**（`copilot/macro.py`）：v6 的 ONNX 目录里除了 `model.onnx` 还有一个
+  `macro_head.onnx`。助手会自己发现它并挂上：在「选盲注 / 商店 / 开卡包」这类**宏观决策行**上，
+  候选集（合法 × 宏观段动作 × 排除排序类，按主干 logit 取前 32）内的分布由宏观头来定；
+  其它局面（出牌/弃牌）原样走主干。两条后端都走同一份 numpy 实现
+  （torch 路只是用 torch 拿主干那一行 logits），所以「建议」和「接管」永远一致。
+  没有 `macro_head.onnx` 的权重（v4 及更早）就什么都不做 —— 行为和以前逐位一致。
+  `verify_onnx_parity.py` / `verify_v6_play.py` 会拿它和训练器那份
+  （`scratch_v6/macro_hook.py` + `scratch_v5/macro_model.py`，都不进仓库）逐步对拍。
+- v4/v6 的**完整检查点**（73 / 90 MB，含优化器）不能直接给 `load_policy`（里面有 numpy 对象，
+  `weights_only=True` 会拒绝），要先瘦身：`python scripts\slim_ema.py <完整.pt> <输出_ema.pt>`。
 
 ## 游戏 OOPS 了怎么办（崩溃 / 恢复）
 
@@ -171,19 +183,24 @@ scripts\run_copilot.bat --web-port 8771                                    # 额
 ```powershell
 # 1) 转换器：每步比较「真 player_view」和「bot_view 转出来的 player_view」，并测重建后的 mask/观测
 external\PRNT\.venv\Scripts\python.exe copilot\_probe_convert.py --steps 45
-# 2) 助手离线自检（FakeBalatroBot 只回答 gamestate）
+# 2) 助手离线自检（FakeBalatroBot 只回答 gamestate；用的是助手自己的默认权重）
 external\PRNT\.venv\Scripts\python.exe copilot\test_copilot_offline.py --steps 12 --mode advice
 # 3) 自动接管：对模拟器 RPC 服务连续自动打（真 JSON-RPC，含商店/卡包）
 external\PRNT\.venv\Scripts\jackdaw.exe serve --port 12399
 external\PRNT\.venv\Scripts\python.exe copilot\_selftest_auto.py --port 12399 --steps 30 --try-multi
 # 4) 「买并立刻用」拆两条 RPC
 external\PRNT\.venv\Scripts\python.exe copilot\_selftest_buyanduse_offline.py
-# 5) ONNX 和 torch 两条推理路径一致性（60 个真局面）
+# 5) ONNX 和 torch 两条推理路径一致性（60 个真局面；v6 会连宏观头一起比）
 external\PRNT\.venv\Scripts\python.exe scripts\verify_onnx_parity.py --states 60
+# 6) v6 整局 smoke：ONNX+宏观头 和 torch+宏观头 逐步对拍（跑 3 局红牌组金注）
+external\PRNT\.venv\Scripts\python.exe scripts\verify_v6_play.py --games 3
 ```
 
 实测：转换器 45 步里合法动作 100% 一致、观测只有隐藏替身维度不同；
-自动接管 30/30 步、`sync_failures=0`；`BuyAndUse` 正确拆成 `buy` → `use`。
+自动接管 30/30 步、`sync_failures=0`；`BuyAndUse` 正确拆成 `buy` → `use`；
+v6 权重默认加载（`models\v6_onnx\model.onnx`，`weight_source=ema+macro`）12/12 步重建成功；
+`verify_onnx_parity` 60/60 argmax + top-3 全同；
+`verify_v6_play` 3 局 / 1012 步 / 宏观决策行 367 个 / 动作不一致 0（2 步是 1.9e-6 的数值近并列）。
 
 ## 打包（小包，不带 torch）
 
@@ -192,14 +209,19 @@ external\PRNT\.venv\Scripts\python.exe scripts\verify_onnx_parity.py --states 60
 external\PRNT\.venv\Scripts\python.exe -m pip install pyinstaller onnxruntime
 
 # 权重先导成 ONNX（约 20 秒；只在换权重时做一次）
+# v6 = 主干 + 宏观头，两个 ONNX（脚本自己会验数值）
+external\PRNT\.venv\Scripts\python.exe scripts\slim_ema.py `
+    models\v6\best_v6.pt models\v6\best_v6_ema.pt
 external\PRNT\.venv\Scripts\python.exe scripts\export_onnx_policy.py `
-    --checkpoint models\v4_stages\stageF_best_ema.pt `
-    --out models\v4_stages\stageF_onnx\model.onnx
+    --checkpoint models\v6\best_v6_ema.pt --out models\v6_onnx\model.onnx
+external\PRNT\.venv\Scripts\python.exe scripts\export_onnx_macro.py `
+    --checkpoint models\v6\best_v6_ema.pt --out models\v6_onnx\macro_head.onnx
 
-# 打包（onedir，无黑框；默认用 models\v4_stages\stageF_onnx）
+# 打包（onedir，无黑框；默认用 models\v6_onnx）
 powershell -File scripts\build_copilot.ps1
 # 产物：dist\BalatroAssistant\（BalatroAssistant.exe + run.bat + 权重 + mods + 使用说明.txt）
 #       压成 zip 就是 dist\BalatroAssistant.zip
+# 换老权重：powershell -File scripts\build_copilot.ps1 -OnnxDir models\v4_stages\stageF_onnx
 ```
 
 **为什么这样打能小一个数量级**：PyInstaller 打 torch 时光 `torch_cpu.dll` 就 295 MB
@@ -211,14 +233,16 @@ powershell -File scripts\build_copilot.ps1
 | PySide6 精简到 QtCore/QtGui/QtWidgets（去掉 `opengl32sw.dll`、翻译、图片插件…） | 36 MB |
 | numpy（含 openblas） | 24 MB |
 | Python 运行时 | 19 MB |
-| **ONNX 权重 stage F** | 16.8 MB |
+| **ONNX 权重 v6**（主干 17.7 + 宏观决策头 11.8） | 29.5 MB |
 | `jackdaw/_core.pyd` + `prnt/_fast.pyd` | 7 MB |
 | 游戏侧 mod 三件套（Lovely 注入器 + smods + balatrobot） | 9 MB |
-| **合计** | **≈ 170 MB（zip 后 ≈ 74 MB）** |
+| **合计** | **≈ 181 MB（zip 后 ≈ 84 MB）** |
+
+（v0.2.0 那份只有主干 16.8 MB ⇒ 解压 170 MB / zip 74 MB；v6 多一个 11.8 MB 的宏观头。）
 
 对照：带 torch 的版本 600 MB（CPU torch）～2.5 GB（CUDA），**压完 4 倍以上**；
 而 `barlo` 的桌面客户端是 4.3 MB 安装包 + 首次从 HuggingFace 下 65.7 MB 权重 ≈ 70 MB ——
-我们 zip 后 74 MB（连 Python 运行时 + Qt + 推理引擎 + mod 全在里面），基本同一档。
+我们 zip 后 84 MB（连 Python 运行时 + Qt + 推理引擎 + mod 全在里面），基本同一档。
 （他们能把安装包做到 4 MB 是因为客户端用 **Rust + Tauri + candle** 重写了推理和界面，
  完全不需要 Python/Qt/PyTorch；我们要做到那个量级得把前向和 UI 都换成 Rust。）
 

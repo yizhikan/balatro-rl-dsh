@@ -18,6 +18,7 @@ import dataclasses
 import itertools
 import os
 import re
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,6 +54,7 @@ from prnt.live_steam import (
 )
 
 from copilot import onnx_policy, zh
+from copilot import macro as macro_mod
 from copilot.live_view import TRANSIENT_STATES, AbilityTable, ViewBook, convert
 
 #: 游戏状态 → 中文。Bot 的 `gamestate.state`。
@@ -494,6 +496,7 @@ class Copilot:
         # 没有 torch（小打包版）就走 ONNX + onnxruntime（数值等价，见 copilot/onnx_policy.py）。
         self.onnx: Any = None
         self.model: Any = None
+        self.macro: Any = None
         self.policy_kind = "torch"
         self._load_policy(checkpoint, use_ema=use_ema)
         self.backend = backend or UrllibLiveBackend(host=host, port=port, timeout=timeout)
@@ -558,6 +561,7 @@ class Copilot:
                 raise RuntimeError("没有 onnxruntime（pip install onnxruntime）")
             self.onnx = onnx_policy.OnnxPolicy(onnx_path)
             self.model = None
+            self.macro = self.onnx.macro
             self.meta = dict(self.onnx.meta)
             self.policy_kind = "onnx"
             return
@@ -566,6 +570,22 @@ class Copilot:
         self.meta = dict(meta or {})
         self.meta.setdefault("weight_source", "torch")
         self.policy_kind = "torch"
+        # v6：宏观头在旁边的 ONNX 里（torch 路拿主干 logits + 宏观头的候选重排）。
+        # 找不到宏观头但 ckpt 里明明有 macro_head.* 权重 ⇒ 那份权重单独跑只有主干水平，
+        # 说清楚，别让人以为拿到的是 40.5% 的那套。
+        macro_path = macro_mod.resolve_macro(onnx_path)
+        if macro_path is not None and onnx_policy.ort_available():
+            self.macro = macro_mod.MacroHook(macro_path)
+            self.meta["macro_head"] = str(macro_path)
+            self.meta["weight_source"] = f"{self.meta.get('weight_source', 'torch')}+macro"
+        elif ckpt_p is not None and macro_mod.ckpt_has_macro_head(ckpt_p):
+            sys.stderr.write(
+                f"[copilot] ⚠️ {ckpt_p.name} 带 macro_head.* 权重，但旁边找不到 "
+                "macro_head.onnx ⇒ 这份权重会**只跑主干**（会低于它报的胜率）。\n"
+                "           要么用 ONNX 目录（`models\\v6_onnx\\model.onnx`），"
+                "要么先跑 `scripts\\export_onnx_macro.py` 把宏观头导出来。\n"
+            )
+            self.meta["macro_head"] = "missing"
 
     # -- 连接 / 状态 ---------------------------------------------------------
 
@@ -822,14 +842,41 @@ class Copilot:
         greedy: bool = True,
         top_k: int = 3,
     ) -> tuple[int, list[tuple[int, float]]]:
-        """选动作：torch / ONNX 两条路，数学完全一样（见 copilot/onnx_policy.py）。"""
+        """选动作：torch / ONNX 两条路，数学完全一样（见 copilot/onnx_policy.py）。
+
+        v6 的权重还带一个宏观头（`macro_head.onnx`，见 `copilot/macro.py`）：有它就先把
+        宏观决策行（选盲注 / 商店 / 卡包）的分布换成候选集上的宏观策略，再选动作。
+        torch 路也一样走它 —— 同一个局面两条路必须给出同一个建议。
+        """
         if self.onnx is not None:
             return onnx_policy.select_action_onnx(
                 self.onnx, obs, mask, greedy=greedy, top_k=top_k
             )
+        if self.macro is not None:
+            base = self._torch_logits(obs, mask)
+            return onnx_policy.select_action_from_logits(
+                self.macro.apply(base, obs, mask), mask, greedy=greedy, top_k=top_k
+            )
         return select_action(
             self.model, obs, mask, device=self.device, greedy=greedy, top_k=top_k
         )
+
+    def _torch_logits(self, obs: dict[str, np.ndarray], mask: np.ndarray) -> np.ndarray:
+        """torch 前向拿主干那一行 logits（宏观头吃它，所以单独抽出来）。"""
+        import torch  # noqa: PLC0415  按需导入：不带 torch 的打包里这条不走到
+
+        with torch.inference_mode():
+            logits = self.model(
+                torch.from_numpy(obs["global_feats"][None]).to(self.device),
+                torch.from_numpy(obs["tok_valid"][None]).to(self.device),
+                torch.from_numpy(obs["tok_kind"][None]).to(self.device),
+                torch.from_numpy(obs["tok_center"][None]).to(self.device),
+                torch.from_numpy(obs["tok_slot"][None]).to(self.device),
+                torch.from_numpy(obs["tok_feats"][None]).to(self.device),
+                torch.from_numpy(obs["play_previews"][None]).to(self.device),
+                torch.from_numpy(np.asarray(mask).reshape(1, -1)).to(self.device),
+            )[0]
+        return logits[0].detach().cpu().numpy().astype(np.float32)
 
     def _compute_advice(self) -> list[Advice]:
         game = self.game

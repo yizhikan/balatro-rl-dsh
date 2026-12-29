@@ -43,10 +43,12 @@ class FakeBalatroBot:
 
 
 def pick_default_checkpoint() -> str:
-    for rel in ("models/v4_stages/stageC_best_ema.pt", "models/v32_stages/stage7_best_ema.pt", "models/v32_stages/stage6_best_ema.pt"):
-        p = ROOT / rel
-        if p.is_file():
-            return str(p)
+    """用助手自己那套默认权重（`copilot.DEFAULT_WEIGHTS` 优先级）——顺带验默认权重能加载。"""
+    from copilot import default_checkpoint
+
+    p = default_checkpoint()
+    if p:
+        return str(p)
     raise SystemExit("找不到本地权重，请用 --checkpoint 指定")
 
 

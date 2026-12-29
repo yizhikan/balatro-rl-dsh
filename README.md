@@ -1,30 +1,33 @@
-# Balatro-RL（v1 → v3.2）+ **v4 策略** + Balatro 助手
+# Balatro-RL（v1 → v3.2）+ **v4 / v6 策略** + Balatro 助手
 
 用强化学习让 AI 打 Balatro（红牌组 / 金注 = stake 8）。纯 RL、**不用搜索**、**不写死规则表** ——
 网络就是 PRNT 的 Entity Transformer（4 层、d_model 256；v3.2 约 4.4M 参数，
 **v4 的 81 值分箱版 5,324,875 参数**），训练是双时间尺度 SMDP PPO（Muon + AdamW）+ EMA + HL-Gauss 双值头。
 
-> **本仓库现在最好的成绩是 v4**：`v4 全解冻低 LR 链` 的 **stage F best EMA**，
-> 红牌组 · 金注 **38.5%（77/200，95%CI 32.0–45.4%）**（stage D 是 31.5%，E 最好 37.5%）。
-> 口径 = **打赢第 8 面（底注 8）Boss 才算通关、赢了就停不进无尽**（贪心、隐藏牌 mask、固定种子面板），
-> 而且是**修好 `won` 判定之后**量的（见「⚠️ 口径问题」）。这个权重就是「Balatro 助手」的默认权重。
+> **本仓库现在最好的成绩是 v6**：在 v4 链 stage F 的权重上**冻结主干**、只训一个小的宏观决策头，
+> 红牌组 · 金注 **40.5%（81/200）**；只算主干（v4 stage F）是 **38.5%（77/200，95%CI 32.0–45.4%）**
+> （stage D 31.5%，E 最好 37.5%）。
+> 口径 = **打赢第 8 面（底注 8）Boss 才算通关、赢了就停不进无尽**（`DEV-500` 固定种子面板前 200 局、
+> 贪心、无搜索、隐藏牌 mask、EMA 权重），而且是**修好 `won` 判定之后**量的（见「⚠️ 口径问题」）。
+> v6 这份权重就是「Balatro 助手」v3 的默认权重。
 >
-> 本仓库含 v1 → v3.2 的代码、文档与诊断脚本，以及 **Balatro 助手**（`copilot/`，用 v4 权重，
+> 本仓库含 v1 → v3.2 的代码、文档与诊断脚本，以及 **Balatro 助手**（`copilot/`，用 v6 权重，
 > 见下面「附：Balatro 助手」）。
 > **不含**：权重（`.pt`，见 `models/README.md`）、训练产物（`runs/`、`logs/`，6.4 GB）、
-> v3.3 / v3.3d 的文档与结果、v4 训练链（`scratch_v4/`）的代码、
+> v3.3 / v3.3d 的文档与结果、训练链（`scratch_v4/`、`scratch_v6/`）的代码、
 > 以及任何本地私有/凭据文件（`.gitignore` 里逐条写着）。
 
 ---
 
-## 附：Balatro 助手（置顶小窗，v4 权重 · 一键包）
+## 附：Balatro 助手（置顶小窗，v6 权重 · 一键包）
 
-> **下载**：[`BalatroAssistant.zip`](https://github.com/yizhikan/balatro-rl-dsh/releases/latest)（74MB，解压 170MB）
-> **说明**：[Release v0.2.0](https://github.com/yizhikan/balatro-rl-dsh/releases/tag/v0.2.0) ｜ [`RELEASE_v0.1.0.md`](RELEASE_v0.1.0.md) ｜ **源码/原理**：[`copilot/README.md`](copilot/README.md)
+> **下载**：[`BalatroAssistant.zip`](https://github.com/yizhikan/balatro-rl-dsh/releases/latest)（84MB，解压 181MB）
+> **说明**：[Release v0.3.0](https://github.com/yizhikan/balatro-rl-dsh/releases/tag/v0.3.0) ｜ [`RELEASE_v0.3.0.md`](RELEASE_v0.3.0.md) ｜ **源码/原理**：[`copilot/README.md`](copilot/README.md)
 
 一个置顶小窗，在你打 Balatro 时实时给「下一步最佳行动」（也能点「一键接管」让它自己打）。
-用的是 **v4 全解冻低 LR 链 stage F 的 best EMA**（红牌组 · 金注 **38.5%（77/200，95%CI 32.0–45.4%）**，5,324,875 参数），
-模型走 **ONNX + onnxruntime（不带 torch）**，所以整个包解压 170MB / zip 74MB；
+用的是 **v6**（红牌组 · 金注 **40.5%（81/200）**）：主干是 v4 链 stage F 那 5,324,875 参数，
+外面加一个 2,961,606 参数的宏观决策头（选盲注 / 商店 / 开卡包时由它定）；
+模型走 **ONNX + onnxruntime（不带 torch）**，所以整个包解压 181MB / zip 84MB；
 mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `run.bat` 即可。
 
 [![Balatro 助手演示](docs/assistant_demo.gif)](https://github.com/yizhikan/balatro-rl-dsh/releases/download/v0.1.0/assistant_demo.mp4)
@@ -48,7 +51,8 @@ mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `
 | **v2** | 320M 步（`b_red` 单牌组，6 层） | 91.0% | — | 11.5%（400 局） |
 | **v3** | 1.3B 配方（跑了大半） | — | — | 11.0%（S6，DEV-200） |
 | **v3.2** | 780M / 1.3B（S7 停在 60%） | — | **16.5%**（3000 局，306.7M 步的 ckpt） | **25.0%**（S6 best）→ **28.5%**（S7 best） |
-| **v4**（当前最好） | 1.30B 步（**全解冻低 LR 链 A→F**，6 段里的第 6 段收尾） | — | — | **38.5%**（F best / DEV-500 **200 局**，最近 4 发均值 35.6%；D best 是 31.5%、E best 37.5%） |
+| **v4** | 1.30B 步（**全解冻低 LR 链 A→F**，6 段里的第 6 段收尾） | — | — | **38.5%**（F best / DEV-500 **200 局**，最近 4 发均值 35.6%；D best 是 31.5%、E best 37.5%） |
+| **v6**（当前最好） | 在 v4 链 **stage F** 上**冻结主干**、只训一个宏观决策头（子策略网络，2,961,606 参数） | — | — | **40.5%**（DEV-500 前 **200 局**，贪心 / 无搜索 / EMA，`b_red` 单牌组口径） |
 
 对照公开基线：
 - [PRNT](https://github.com/njiedev/PRNT)：金注 17.7% ± 1.4%（3000 局）、白注 92.9% ± 1.3%；`b_red` 单牌组金注 14.0%。
@@ -63,7 +67,7 @@ mod 三件套（Lovely + Steamodded + BalatroBot）启动时自动装，双击 `
 `… 6.5 → 7.5 → 8.5 → 10.5 → 13 → 16 → 20 → 24 → 25 → 28.5%`（S4→S7，S4 收尾才 7.0%）。
 S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
 
-**v4（当前最好，也是「Balatro 助手」的默认权重）**
+**v4（v6 的主干）**
 
 - 配方：`runs/v4/v40_unfrozen_lowlr_chain_new1p3b` —— A→F 六段串联、**全网络解冻**、
   LR `3.125e-5 / 3.125e-5 → 7.8125e-6`、每段 `--resume` 取上段 `best.pt`；`b_red` 单牌组，
@@ -76,6 +80,26 @@ S7 共 140 发 eval：**最好 28.5%**、最近 20 发均值 **24.7%**。
   而 v4 链 12-26 23:34 才起跑 ⇒ **v4 的 eval 全是修好之后的口径，不含下面那笔虚高**
 - 训练里还会给「通关后继续打到 ante 10」的奖励（`--endless-train --post-win-ante-cap 10`），
   但**胜率统计只看到 ante-8 通关**这一步（= 上表口径）
+
+**v6（当前最好，也是「Balatro 助手」v3 的默认权重）**
+
+- 做了什么：把 v4 链 **stage F**（上表 38.5% 那份）的权重**整份冻结**，在它上面**只训一个宏观决策头**
+  —— 一个小的子策略网络，只在这局「选盲注 / 商店 / 开卡包」这几类宏观决策点上接手，
+  出牌/弃牌仍然由主干定。**纯模型、无搜索、单次前向**，训练分布是红牌组 · 金注。
+- 成绩：红牌组 · 金注 **40.5%（81/200）**，口径同上表（`DEV-500` 固定种子面板前 200 局、贪心、无搜索、
+  隐藏牌 mask、EMA 权重、赢了就停不进无尽）。
+- 边界：这条线只训了 **`b_red` 单牌组**，上表「全 15 牌组 FINAL-3000」那列不适用（没跑那一列），
+  别把 40.5% 和 15 牌组平均的数字混着比。
+
+### 各代助手携带的权重 / 胜率
+
+| 助手 | 发布 | 携带的权重 | 那份权重报的胜率（红牌组 · 金注，`DEV-500` 前 200 局，贪心 / 无搜索 / EMA） |
+|---|---|---|---|
+| **v1** | v0.1.0（2026-12-27） | v4 全解冻链 **stage D** best EMA | **31.5%**（63/200，95%CI 25.5–38.2%）——见 [`RELEASE_v0.1.0.md`](RELEASE_v0.1.0.md) |
+| **v2** | v0.2.0（2026-12-28） | v4 全解冻链 **stage F** best EMA | **38.5%**（77/200，95%CI 32.0–45.4%）——见 [`RELEASE_v0.3.0.md`](RELEASE_v0.3.0.md) / 本 README 上表 |
+| **v3** | v0.3.0（2026-12-29） | **v6**（stage F 主干 + 宏观决策头） | **40.5%**（81/200）——见 [`RELEASE_v0.3.0.md`](RELEASE_v0.3.0.md) |
+
+> 三代用的都是同一套评测口径（表头那几项），数字直接抄各版当时的记录，没有重新量过。
 
 ### ⚠️ `won` 口径（只影响 v1–v3.2）
 

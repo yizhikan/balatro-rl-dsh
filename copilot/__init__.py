@@ -12,10 +12,16 @@ __all__ = ["advisor", "server", "default_checkpoint", "DEFAULT_WEIGHTS"]
 
 _ROOT = Path(__file__).resolve().parent.parent
 
-#: 默认权重（按优先级）：v4 全解冻链 stage F（金注 38.5%）优先，其次 stage D、stage C、v3.2 的 S7/S6。
-#: `.pt` 是 torch 版权重（开发/训练机上有 torch 时用）；`stageF_onnx/model.onnx` 是小打包版
-#: （不带 torch，走 onnxruntime —— 数值和 .pt 完全一致，见 `copilot/onnx_policy.py`）。
+#: 默认权重（按优先级）：v6（红牌组金注 40.5%）优先，其次 v4 链 stage F（38.5%）、
+#: stage D、stage C、v3.2 的 S7/S6。
+#: v6 的 ONNX 目录里有**两个**文件：`model.onnx`（主干）+ `macro_head.onnx`（宏观决策头）——
+#: 助手会自己发现并挂上后者（见 `copilot/macro.py`）。列 ONNX 在前是因为：
+#: 两个后端给的建议必须一样，而宏观头只有 ONNX 这一份，走 ONNX 就不会漏掉它。
+#: `.pt` 是 torch 版权重（开发/训练机上有 torch 且导不出 ONNX 时才用）；
+#: 小打包版（不带 torch）走 onnxruntime —— 数值和 .pt 一致，见 `copilot/onnx_policy.py`。
 DEFAULT_WEIGHTS = (
+    "models/v6_onnx/model.onnx",
+    "models/v6/best_v6_ema.pt",
     "models/v4_stages/stageF_best_ema.pt",
     "models/v4_stages/stageF_onnx/model.onnx",
     "models/v4_stages/stageD_best_ema.pt",
